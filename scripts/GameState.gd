@@ -606,6 +606,12 @@ const AMBIENCE := {
 	"town": ["bird"],
 }
 
+## While the Fair runs the pond, river and lake freeze: the frogs and loons
+## give way to wind over the ice and the occasional crack (v1.12). The Deep
+## Sea and open water never freeze, so they keep their summer pool.
+const AMBIENCE_WINTER := ["wind", "crack"]
+const FROZEN_REGIONS := ["pond", "river", "lake"]
+
 func set_ambience_region(region_name: String, night: bool) -> void:
 	_amb_region = region_name
 	_amb_night = night
@@ -618,6 +624,10 @@ func _tick_ambience(dt: float) -> void:
 		return
 	_ambience_timer = randf_range(6.0, 15.0)
 	var pool: Array = AMBIENCE.get(_amb_region, [])
+	# Frozen regions hush during the Fair: wind and ice cracks replace the
+	# summer pool (v1.12).
+	if frost_season_open() and FROZEN_REGIONS.has(_amb_region):
+		pool = AMBIENCE_WINTER
 	if pool.is_empty():
 		return
 	var pick := String(pool[randi() % pool.size()])
@@ -1194,6 +1204,16 @@ func season_open(season: String) -> bool:
 		"harvest": return harvest_season_open()
 		"frost": return frost_season_open()
 		_: return true
+
+## The event ids open right now, for anything that must offer only reachable
+## content - the daily board's season-gated snow challenge (v1.12).
+func open_season_ids() -> Array:
+	var out: Array = []
+	if harvest_season_open():
+		out.append("harvest")
+	if frost_season_open():
+		out.append("frost")
+	return out
 
 ## The event running now, or "" between events.
 func active_season() -> String:
@@ -1907,6 +1927,23 @@ func quest_reward(q: Dictionary) -> int:
 		return int(q.get("reward", 0))
 	return int(round(float(q.get("reward", 0)) * money_mult()))
 
+## Closed-event copy for a token quest: each event names itself. The quest
+## board used to key every token quest off the Harvest season, so the Frost
+## Fair's own quests read "(FEAST CLOSED)" while the Fair was running, and
+## never said so once it closed (v1.12).
+func season_closed_suffix(season: String, open: bool) -> String:
+	if open or season == "":
+		return ""
+	return " (FAIR CLOSED)" if season == "frost" else " (FEAST CLOSED)"
+
+## The reward line for a quest row: coins, or tokens plus the closed-event
+## suffix when the quest's OWN season is not running.
+func quest_reward_label(q: Dictionary) -> String:
+	if not bool(q.get("token_reward", false)):
+		return "REWARD %d" % quest_reward(q)
+	var qs := String(q.get("season", ""))
+	return "REWARD %d TOKENS" % quest_reward(q) + season_closed_suffix(qs, season_open(qs))
+
 func _init_index() -> void:
 	# Every defined species gets an entry, including seasonal fish that are
 	# not currently in the catch rotation.
@@ -2461,11 +2498,12 @@ func day_index() -> int:
 
 func ensure_daily() -> Dictionary:
 	var today := day_index()
+	var open_seasons := open_season_ids()
 	var board_day := int(daily.get("day", 0))
 	if board_day == today:
 		var ids: Array = daily.get("ids", [])
 		if ids.is_empty():
-			daily["ids"] = AlmanacLib.pick_daily_ids(today)
+			daily["ids"] = AlmanacLib.pick_daily_ids(today, open_seasons)
 		return daily
 	if board_day > today:
 		return daily
@@ -2473,7 +2511,7 @@ func ensure_daily() -> Dictionary:
 	var last := int(daily.get("last_complete_day", 0))
 	daily = DAILY_DEFAULTS.duplicate(true)
 	daily["day"] = today
-	daily["ids"] = AlmanacLib.pick_daily_ids(today)
+	daily["ids"] = AlmanacLib.pick_daily_ids(today, open_seasons)
 	daily["streak"] = streak
 	daily["last_complete_day"] = last
 	request_save()
@@ -2901,6 +2939,11 @@ func _bake_sfx(sfx_name: String) -> AudioStreamWAV:
 		"bell": [1568.0, 0.60, 0.20, 4],
 		"gobble": [380.0, 0.50, 0.16, 4],
 		"fanfare": [523.0, 1.50, 0.24, 5],
+		# Frost Fair one-shots (v1.12): wind over the ice, the occasional
+		# crack, and the Fair's own chime for its board and pack reveals.
+		"amb_wind": [80.0, 1.00, 0.06, 3],
+		"amb_crack": [260.0, 0.14, 0.18, 2],
+		"fair_chime": [1318.0, 0.70, 0.20, 4],
 	}
 	var t: Array = sfx.get(sfx_name, [])
 	if t.size() == 0:

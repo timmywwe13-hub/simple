@@ -84,9 +84,12 @@ class Board extends Control:
 		mouse_filter = Control.MOUSE_FILTER_STOP
 		selected_card = String(Cards.ALL_IDS[0])
 		# Off-season the Fair is read-only, so open on the album (or the
-		# trophy, if it was won) instead of a locked pack screen.
+		# trophy, if it was won) instead of a locked pack screen. The chime
+		# is for the live Fair only - the archive stays quiet (v1.12).
 		if not GameState.frost_season_open():
 			tab = "trophy" if bool(GameState.frost.get("boat_claimed", false)) else "album"
+		else:
+			GameState.play_sound("fair_chime")
 		_build()
 
 	func _process(dt: float) -> void:
@@ -555,7 +558,9 @@ class Board extends Control:
 		reveal_overlay.draw.connect(func() -> void:
 			_draw_reveal()
 		)
-		GameState.play_sound("leaf")
+		# The Fair's own chime, not the Feast's leaf rustle this panel was
+		# modelled on (v1.12).
+		GameState.play_sound("fair_chime")
 
 	func _draw_reveal() -> void:
 		var o := reveal_overlay

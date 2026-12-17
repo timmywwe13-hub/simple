@@ -53,7 +53,12 @@ func _init() -> void:
 	_check("fair closed Dec 18", not SeasonLib.open("frost", _day(2026, 12, 18)))
 	_check("fair open Dec 19", SeasonLib.open("frost", _day(2026, 12, 19)))
 	_check("fair open Jan 1 (rolled year)", SeasonLib.open("frost", _day(2027, 1, 1)))
+	_check("fair open Jan 6 (last day)", SeasonLib.open("frost", _day(2027, 1, 6)))
+	_check("fair days left from Jan 6", SeasonLib.days_left("frost", _day(2027, 1, 6)) == 1,
+			str(SeasonLib.days_left("frost", _day(2027, 1, 6))))
 	_check("fair closed Jan 7", not SeasonLib.open("frost", _day(2027, 1, 7)))
+	_check("fair days left from Jan 7", SeasonLib.days_left("frost", _day(2027, 1, 7)) == 0,
+			str(SeasonLib.days_left("frost", _day(2027, 1, 7))))
 	_check("fair days left from Jan 1", SeasonLib.days_left("frost", _day(2027, 1, 1)) == 6,
 			str(SeasonLib.days_left("frost", _day(2027, 1, 1))))
 	_check("fair edition year from Jan 3",
@@ -250,6 +255,80 @@ func _init() -> void:
 	SeasonTheme.revert()
 	gs.SAVE_PATH = saved_paths[0]
 	gs.BACKUP_PATH = saved_paths[1]
+
+	# 14. Quest reward copy names each event's OWN season. The board used to
+	# key every token quest off the Harvest season, so the Fair's quests read
+	# "(FEAST CLOSED)" while the Fair ran and never said so once it closed.
+	_check("closed-suffix: frost names the Fair",
+			gs.season_closed_suffix("frost", false) == " (FAIR CLOSED)",
+			gs.season_closed_suffix("frost", false))
+	_check("closed-suffix: harvest names the Feast",
+			gs.season_closed_suffix("harvest", false) == " (FEAST CLOSED)",
+			gs.season_closed_suffix("harvest", false))
+	_check("closed-suffix: open or unseasoned is empty",
+			gs.season_closed_suffix("frost", true) == ""
+			and gs.season_closed_suffix("harvest", true) == ""
+			and gs.season_closed_suffix("", false) == "")
+	var saved_fh: bool = gs.force_harvest
+	var saved_ff: bool = gs.force_frost
+	var frost_q: Dictionary = {"id": "t_frost", "reward": 40, "token_reward": true, "season": "frost"}
+	var harvest_q: Dictionary = {"id": "t_harvest", "reward": 40, "token_reward": true, "season": "harvest"}
+	gs.force_harvest = false
+	gs.force_frost = true
+	var fl: String = gs.quest_reward_label(frost_q)
+	_check("an open Fair quest wears no CLOSED tag", not fl.contains("CLOSED"), fl)
+	_check("a Fair quest never wears the Feast tag", not fl.contains("FEAST CLOSED"), fl)
+	gs.force_frost = false
+	gs.force_harvest = true
+	var hl: String = gs.quest_reward_label(harvest_q)
+	_check("an open Feast quest wears no CLOSED tag", not hl.contains("CLOSED"), hl)
+	_check("a Feast quest never wears the Fair tag", not hl.contains("FAIR CLOSED"), hl)
+	var coin_label: String = gs.quest_reward_label({"id": "t_coin", "reward": 100})
+	_check("a coin quest reads as coins", coin_label.begins_with("REWARD ")
+			and not coin_label.contains("TOKENS"), coin_label)
+	gs.force_harvest = saved_fh
+	gs.force_frost = saved_ff
+
+	# 15. The daily board reaches the whole creek and never offers a challenge
+	# it cannot complete: the snow row exists only while the Fair is open.
+	var has_island := false
+	var has_open := false
+	var has_snow := false
+	var snow_gated := false
+	for row_def in AlmanacLib.DAILY_DEFS:
+		var rid := String(row_def.get("id", ""))
+		if rid == "region_island":
+			has_island = true
+		elif rid == "region_open":
+			has_open = true
+		elif rid == "snow_4":
+			has_snow = true
+			snow_gated = String(row_def.get("requires_season", "")) == "frost"
+	_check("daily table has island / open-water / snow rows", has_island and has_open and has_snow, "")
+	_check("the snow daily is season-gated to the Fair", snow_gated, "")
+	var snow_when_closed := 0
+	var snow_when_open := 0
+	for probe_day in range(90):
+		if AlmanacLib.pick_daily_ids(probe_day, []).has("snow_4"):
+			snow_when_closed += 1
+		if AlmanacLib.pick_daily_ids(probe_day, ["frost"]).has("snow_4"):
+			snow_when_open += 1
+	_check("the snow daily is never offered while the Fair is closed", snow_when_closed == 0,
+			str(snow_when_closed))
+	_check("the snow daily is reachable while the Fair is open", snow_when_open > 0,
+			str(snow_when_open))
+	var board_ids: Array = AlmanacLib.pick_daily_ids(7, [])
+	var uniq: Dictionary = {}
+	for b in board_ids:
+		uniq[String(b)] = true
+	_check("the daily board still offers three unique challenges",
+			board_ids.size() == 3 and uniq.size() == 3, str(board_ids))
+
+	# 16. The Fair's winter one-shots bake (its audio identity). _bake_sfx is
+	# called directly, not through play_sound, so the muted harness never
+	# caches a stream that could leak at teardown.
+	for sfx_name in ["amb_wind", "amb_crack", "fair_chime"]:
+		_check("sfx bakes: " + sfx_name, gs._bake_sfx(sfx_name) != null, "")
 
 	if failures.is_empty():
 		print("ALL OK")

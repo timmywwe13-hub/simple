@@ -57,12 +57,10 @@ func interact() -> void:
 		var prog_text := "DONE" if done else "PROGRESS %d / %d" % [int(q.get("progress", 0)), need]
 		var prog_l := UILib.label(row, prog_text, 12, GameTheme.LEAF if done else GameTheme.WHEAT)
 		prog_l.position = Vector2(12.0, 41.0)
-		var reward_txt := "REWARD %d" % GameState.quest_reward(q)
-		if bool(q.get("token_reward", false)):
-			# the feast is closed: tokens can still be banked, but say so
-			reward_txt = "REWARD %d TOKENS" % GameState.quest_reward(q)
-			if not GameState.harvest_season_open():
-				reward_txt += " (FEAST CLOSED)"
+		# Each token quest names its OWN event when that event is closed -
+		# the old code keyed every token quest off the Harvest season, so the
+		# Fair's quests read "(FEAST CLOSED)" while the Fair was running.
+		var reward_txt := GameState.quest_reward_label(q)
 		var reward_l := UILib.label(row, reward_txt, 13, UILib.GOLD, true)
 		reward_l.position = Vector2(300.0, 8.0)
 		var state_l := UILib.label(row, "CLAIMED" if claimed else ("READY!" if done else "ACTIVE"), 12,

@@ -64,6 +64,16 @@ const DAILY_DEFS := [
 		"reward": 130, "label": "CATCH A FISH OF 5 KG OR MORE"},
 	{"id": "streak_6", "kind": "catch_streak", "target": 6, "need": 6,
 		"reward": 150, "label": "REACH A 6-CATCH STREAK"},
+	# v1.12: reach for the water the bank rows never challenged. The isle's
+	# fish only bite with bait and open water needs a boat, so these pay a
+	# touch more than the bank rows. Snow only falls while the Fair runs, so
+	# that row is season-gated and the picker skips it the rest of the year.
+	{"id": "region_island", "kind": "region_catch", "target": "island", "need": 4,
+		"reward": 130, "label": "CATCH 4 FISH AT COCONUT ISLE"},
+	{"id": "region_open", "kind": "region_catch", "target": "open", "need": 4,
+		"reward": 130, "label": "CATCH 4 FISH IN OPEN WATER"},
+	{"id": "snow_4", "kind": "catch_weather", "target": "snow", "need": 4,
+		"reward": 140, "label": "CATCH 4 FISH IN THE SNOW", "requires_season": "frost"},
 ]
 
 ## Field notes: three are picked per local day for the Almanac.
@@ -152,16 +162,26 @@ static func daily_def(id: String) -> Dictionary:
 
 ## Deterministic three-challenge pick for a local epoch day. Salts 101-103
 ## mirror daily_fish_id hashing, with linear probing so a day never repeats
-## a challenge.
-static func pick_daily_ids(day_key: int) -> Array:
+## a challenge. `open_seasons` filters out rows tagged `requires_season`
+## whose event is not running, so the board never offers a challenge that
+## cannot be completed (the snow row only exists while the Fair is open).
+static func pick_daily_ids(day_key: int, open_seasons: Array = []) -> Array:
+	var pool: Array = []
+	for d in DAILY_DEFS:
+		var req := String(d.get("requires_season", ""))
+		if req != "" and not open_seasons.has(req):
+			continue
+		pool.append(d)
+	if pool.is_empty():
+		pool = DAILY_DEFS
 	var out: Array = []
 	for salt in [101, 102, 103]:
-		var idx := absi(hash("%d-%d" % [day_key, salt])) % DAILY_DEFS.size()
+		var idx := absi(hash("%d-%d" % [day_key, salt])) % pool.size()
 		var guard := 0
-		while out.has(String(DAILY_DEFS[idx]["id"])) and guard < DAILY_DEFS.size():
-			idx = (idx + 1) % DAILY_DEFS.size()
+		while out.has(String(pool[idx]["id"])) and guard < pool.size():
+			idx = (idx + 1) % pool.size()
 			guard += 1
-		out.append(String(DAILY_DEFS[idx]["id"]))
+		out.append(String(pool[idx]["id"]))
 	return out
 
 
