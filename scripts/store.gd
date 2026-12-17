@@ -78,7 +78,7 @@ func _craft_rows(body: VBoxContainer) -> void:
 	var note := UILib.label(note_row, "COCONUTS: %d - CHOP PALMS ON COCONUT ISLE" % GameState.coconuts,
 			13, GameTheme.SUBTEXT)
 	note.position = Vector2(12.0, 2.0)
-	var axe_text := "OWNED"
+	var axe_text := "MAX"
 	var axe_desc := "Palm axe: 3 coconuts per tree."
 	var axe_stat := "AXE LEVEL %d" % GameState.axe_level
 	if not GameState.has_axe:
@@ -110,7 +110,9 @@ func _craft_row(body: VBoxContainer, item_name: String, desc: String, stat: Stri
 	desc_l.position = Vector2(12.0, 24.0)
 	var stat_l := UILib.label(row, stat, 12, GameTheme.LEAF)
 	stat_l.position = Vector2(360.0, 8.0)
-	TownUI.row_button(row, btn_text, cb, 140.0)
+	var btn := TownUI.row_button(row, btn_text, cb, 140.0)
+	if btn != null and btn_text == "MAX":
+		btn.disabled = true
 
 
 func _on_buy_axe() -> void:
@@ -118,6 +120,9 @@ func _on_buy_axe() -> void:
 		GameState.play_sound("coin")
 		town.toast("AXE READY - PRESS G ON COCONUT ISLE")
 		_reopen()
+	elif GameState.axe_level >= 2:
+		GameState.play_sound("buzz")
+		town.toast("AXE IS FULLY UPGRADED - 3 COCONUTS A TREE")
 	else:
 		GameState.play_sound("buzz")
 		town.toast("NOT ENOUGH COINS FOR THE AXE!")

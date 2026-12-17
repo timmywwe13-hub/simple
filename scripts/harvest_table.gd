@@ -17,11 +17,21 @@ func art_height() -> float:
 
 
 func prompt_label() -> String:
-	return "HARVEST TABLE"
+	return "FROST FAIR" if GameState.frost_season_open() else "HARVEST TABLE"
 
 
 func interact() -> void:
 	if town == null:
+		return
+	# One stall, two events: during the Fair the same pitch becomes the ice
+	# shelf and opens the Fair board. Reusing the node means no seventh
+	# walk-up crowds the row on a phone.
+	if GameState.frost_season_open():
+		var f := FrostFair.open_board(town.ui_layer, func() -> void:
+			if is_instance_valid(town):
+				town.close_panel()
+		)
+		town.open_panel(f)
 		return
 	var b := open_board(town.ui_layer, func() -> void:
 		if is_instance_valid(town):
@@ -68,6 +78,12 @@ func _draw_stall(bob: float) -> void:
 	var beam_y := -112.0 + bob
 	var wood := GameTheme.WOOD
 	var dark := GameTheme.WOOD_DARK
+	# The same pitch serves both events (v1.11): the Fair simply re-dresses
+	# the awning in ice blue and swaps the harvest produce for lanterns, so
+	# there is no second stall crowding the town row on a phone.
+	var winter := GameState.frost_season_open()
+	var stripe_b: Color = Color("#7fb3c9") if winter else GameTheme.PUMPKIN
+	var stripe_edge: Color = Color("#3f6a80") if winter else GameTheme.EMBER.darkened(0.28)
 	# posts and feet
 	for px in [-68.0, 61.0]:
 		_pixel_rect(Rect2(px, beam_y + 4.0, 7.0, 110.0), dark)
@@ -76,14 +92,14 @@ func _draw_stall(bob: float) -> void:
 	# ridge beam
 	_pixel_rect(Rect2(-74.0, beam_y, 148.0, 5.0), dark)
 	_pixel_rect(Rect2(-74.0, beam_y, 148.0, 2.0), GameTheme.WHEAT)
-	# cream/pumpkin awning stripes
+	# cream/pumpkin (or cream/ice) awning stripes
 	var aw := beam_y + 5.0
 	for i in range(12):
-		var c: Color = GameTheme.CREAM if i % 2 == 0 else GameTheme.PUMPKIN
+		var c: Color = GameTheme.CREAM if i % 2 == 0 else stripe_b
 		_pixel_rect(Rect2(-72.0 + float(i) * 12.0, aw, 12.0, 11.0), c)
-	_pixel_rect(Rect2(-72.0, aw + 11.0, 144.0, 2.0), GameTheme.EMBER.darkened(0.28))
+	_pixel_rect(Rect2(-72.0, aw + 11.0, 144.0, 2.0), stripe_edge)
 	for i in range(12):
-		var c: Color = GameTheme.CREAM if i % 2 == 0 else GameTheme.PUMPKIN
+		var c: Color = GameTheme.CREAM if i % 2 == 0 else stripe_b
 		_pixel_rect(Rect2(-72.0 + float(i) * 12.0, aw + 13.0, 12.0, 6.0), c.darkened(0.03))
 		if i % 2 == 0:
 			_pixel_rect(Rect2(-72.0 + float(i) * 12.0 + 3.0, aw + 19.0, 6.0, 3.0),
@@ -96,7 +112,8 @@ func _draw_stall(bob: float) -> void:
 	_pixel_rect(Rect2(-56.0, beam_y - 4.0, 112.0, 2.0), dark)
 	_pixel_rect(Rect2(-40.0, beam_y - 3.0, 4.0, 6.0), dark)
 	_pixel_rect(Rect2(36.0, beam_y - 3.0, 4.0, 6.0), dark)
-	PixFont.draw_text_centered(self, 0.0, beam_y - 21.0, "HARVEST", GameTheme.WHEAT, 2, 1)
+	PixFont.draw_text_centered(self, 0.0, beam_y - 21.0,
+			"FROST FAIR" if winter else "HARVEST", GameTheme.WHEAT, 2, 1)
 	# warm bulbs under the awning
 	var wire := GameTheme.WHEAT.darkened(0.28)
 	var wy := aw + 25.0
@@ -106,19 +123,37 @@ func _draw_stall(bob: float) -> void:
 		var f := float(i) / 8.0
 		var bx := lerpf(-64.0, 57.0, f)
 		var by := wy + sin(f * PI) * 7.0
-		var bulb: Color = GameTheme.GOLD if i % 2 == 0 else GameTheme.PUMPKIN
+		var bulb: Color = GameTheme.GOLD if i % 2 == 0 \
+				else (Color("#9ccfe0") if winter else GameTheme.PUMPKIN)
 		_pixel_rect(Rect2(bx - 2.0, by + 2.0, 4.0, 5.0), bulb)
 		if i % 2 == 0:
 			_draw_pixel_circle(Vector2(bx, by + 4.0), 8.0,
 					Color(bulb.r, bulb.g, bulb.b, 0.10), 4.0)
-	# corn stalks lashed to the posts
-	for side in [-1, 1]:
-		var cx := -61.0 if side < 0 else 66.0
-		_pixel_rect(Rect2(cx, beam_y + 38.0, 2.0, 58.0), GameTheme.LEAF.darkened(0.30))
-		for i in range(3):
-			_pixel_rect(Rect2(cx - 1.0, beam_y + 46.0 + float(i) * 17.0, 9.0, 3.0),
-					GameTheme.LEAF)
-			_pixel_rect(Rect2(cx + 3.0, beam_y + 48.0 + float(i) * 17.0, 3.0, 6.0),
+	if winter:
+		# Icicles on the awning edge and a lantern on each post: the Fair's
+		# silhouette reads at a glance even before the palette sinks in.
+		for i in range(10):
+			var ix := -64.0 + float(i) * 14.0
+			var ih := 4.0 + float((i * 7) % 5)
+			_pixel_rect(Rect2(ix, aw + 21.0, 3.0, ih), Color("#cfe8f4"))
+		for side in [-1, 1]:
+			var lx := -61.0 if side < 0 else 66.0
+			_pixel_rect(Rect2(lx + 1.0, beam_y + 22.0, 2.0, 22.0), dark)
+			_pixel_rect(Rect2(lx - 4.0, beam_y + 44.0, 12.0, 4.0), GameTheme.GOLD)
+			_pixel_rect(Rect2(lx - 5.0, beam_y + 48.0, 14.0, 12.0), Color("#6f9db2"))
+			_pixel_rect(Rect2(lx - 3.0, beam_y + 50.0, 10.0, 8.0), Color("#e8f6ff"))
+			_draw_pixel_circle(Vector2(lx + 2.0, beam_y + 54.0), 12.0,
+					Color(0.62, 0.85, 0.95, 0.13), 4.0)
+			_pixel_rect(Rect2(lx - 3.0, beam_y + 60.0, 10.0, 2.0), dark)
+	else:
+		# corn stalks lashed to the posts
+		for side in [-1, 1]:
+			var cx := -61.0 if side < 0 else 66.0
+			_pixel_rect(Rect2(cx, beam_y + 38.0, 2.0, 58.0), GameTheme.LEAF.darkened(0.30))
+			for i in range(3):
+				_pixel_rect(Rect2(cx - 1.0, beam_y + 46.0 + float(i) * 17.0, 9.0, 3.0),
+						GameTheme.LEAF)
+				_pixel_rect(Rect2(cx + 3.0, beam_y + 48.0 + float(i) * 17.0, 3.0, 6.0),
 					GameTheme.GOLD)
 
 
@@ -201,6 +236,22 @@ func _draw_produce() -> void:
 	_pixel_rect(Rect2(-66.0, -13.0, 18.0, 3.0), GameTheme.WOOD.lightened(0.14))
 	_pixel_rect(Rect2(-64.0, -10.0, 2.0, 10.0), GameTheme.WOOD_DARK)
 	_pixel_rect(Rect2(-56.0, -10.0, 2.0, 10.0), GameTheme.WOOD_DARK)
+	if GameState.frost_season_open():
+		# A crate of paper lanterns and a small fir, not pumpkins: the pitch
+		# has to look like a winter market from the town row.
+		for i in range(2):
+			var lx := -63.0 + float(i) * 7.0
+			_pixel_rect(Rect2(lx, -18.0, 5.0, 6.0), Color("#e8f6ff"))
+			_pixel_rect(Rect2(lx - 1.0, -20.0, 7.0, 2.0), GameTheme.GOLD)
+			_draw_pixel_circle(Vector2(lx + 2.0, -16.0), 7.0,
+					Color(0.62, 0.85, 0.95, 0.10), 3.0)
+		_pixel_rect(Rect2(58.0, -13.0, 4.0, 13.0), GameTheme.WOOD_DARK)
+		for i in range(4):
+			var fw := 14.0 - float(i) * 3.0
+			_pixel_rect(Rect2(60.0 - fw * 0.5, -10.0 - float(i) * 4.0, fw, 4.0),
+					Color("#2f5c4a"))
+		_pixel_rect(Rect2(58.0, -27.0, 4.0, 3.0), GameTheme.GOLD)
+		return
 	_draw_pixel_circle(Vector2(-63.0, -16.0), 5.0, GameTheme.PUMPKIN, 2.0)
 	_draw_pixel_circle(Vector2(-55.0, -15.0), 4.0, GameTheme.EMBER, 2.0)
 	_draw_pixel_circle(Vector2(59.0, -7.0), 7.0, GameTheme.PUMPKIN, 3.0)
@@ -238,6 +289,10 @@ class Board extends Control:
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_STOP
 		selected_card = String(HarvestCards.ALL_IDS[0])
+		# After the Dec 1 close the feast is read-only, so open on the album
+		# (what a December player came for) instead of a locked pack screen.
+		if not GameState.harvest_season_open():
+			tab = "trophy" if bool(GameState.harvest.get("boat_claimed", false)) else "album"
 		_build()
 
 	func _process(dt: float) -> void:
@@ -262,7 +317,11 @@ class Board extends Control:
 		if is_instance_valid(reveal_overlay):
 			_close_reveal()
 			return true
-		return false
+		# Nothing left to back out of: ESC closes the board, like the CLOSE
+		# button (v1.11 - this used to return false and leave ESC dead).
+		if is_instance_valid(self):
+			_close()
+		return true
 
 	func _close() -> void:
 		if on_close.is_valid():
@@ -303,7 +362,9 @@ class Board extends Control:
 		wheat.size = Vector2(CARD_W - 28.0, 1.0)
 		card.add_child(wheat)
 		TownUI.leaf_sprigs(card, Vector2(CARD_W, CARD_H))
-		TownUI.ribbon(card, "THE HARVEST FEAST", Vector2(18.0, 10.0), 400.0, 42.0)
+		var ribbon_text := "THE HARVEST FEAST" if GameState.harvest_season_open() \
+				else "HARVEST FEAST ARCHIVE"
+		TownUI.ribbon(card, ribbon_text, Vector2(18.0, 10.0), 400.0, 42.0)
 		var tok := UILib.label(card, "TOKENS %d" % GameState.harvest_tokens(), 20,
 				UILib.GOLD, true, HORIZONTAL_ALIGNMENT_RIGHT)
 		tok.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -315,8 +376,10 @@ class Board extends Control:
 		tabs.position = Vector2(20.0, 60.0)
 		tabs.add_theme_constant_override("separation", 8)
 		card.add_child(tabs)
-		_add_tab(tabs, "FEAST", "feast")
-		_add_tab(tabs, "ALBUM", "album")
+		_add_tab(tabs, "ALBUM" if not GameState.harvest_season_open() else "FEAST",
+				"album" if not GameState.harvest_season_open() else "feast")
+		_add_tab(tabs, "FEAST" if not GameState.harvest_season_open() else "ALBUM",
+				"feast" if not GameState.harvest_season_open() else "album")
 		if bool(GameState.harvest.get("boat_claimed", false)):
 			_add_tab(tabs, "TROPHY", "trophy")
 		var close := UILib.button(card, "CLOSE", _close, 15, UILib.PANEL_LIGHT,
@@ -406,17 +469,28 @@ class Board extends Control:
 				int(GameState.harvest.get("donated", 0)),
 				int(GameState.HARVEST_TABLE_STAGES[GameState.HARVEST_TABLE_STAGES.size() - 1]),
 				false)
-		_lab(content, "One free pack every event day, or 20 tokens each. Packs open immediately - no pack sits unopened at the Dec 1 close.",
-				13, UILib.SUBTEXT, Vector2(0.0, 94.0), 820.0)
+		if closed:
+			_lab(content, "The feast has closed for the year - the table keeps its record. Packs return on %s." % GameState.harvest_returns_text(),
+					13, UILib.SUBTEXT, Vector2(0.0, 94.0), 820.0)
+		else:
+			_lab(content, "One free pack every event day, or 20 tokens each. Packs open immediately - no pack sits unopened at the Dec 1 close.",
+					13, UILib.SUBTEXT, Vector2(0.0, 94.0), 820.0)
 		var free_ok := GameState.harvest_free_pack_available() and not closed
-		var free_b := UILib.button(content, "FREE PACK" if free_ok else "FREE PACK USED",
+		# "USED" is only honest while the feast runs: off-season the button
+		# reports the archive, it does not claim the player spent today's pack.
+		var free_label := "FREE PACK"
+		if closed:
+			free_label = "FEAST CLOSED"
+		elif not free_ok:
+			free_label = "FREE PACK USED"
+		var free_b := UILib.button(content, free_label,
 				_on_free_pack, 16, UILib.LEAF, UILib.LEAF.lightened(0.12), UILib.LEAF.darkened(0.25),
 				UILib.CREAM, Vector2(190.0, 46.0))
 		free_b.position = Vector2(0.0, 132.0)
 		free_b.disabled = not free_ok
 		var buy_label := "OPEN PACK - %d TOKENS" % GameState.HARVEST_PACK_COST
 		if closed:
-			buy_label = "PACKS CLOSED UNTIL NOV 22"
+			buy_label = "PACKS CLOSED"
 		var buy_b := UILib.button(content, buy_label,
 				_on_buy_pack, 16, UILib.PUMPKIN, UILib.PUMPKIN.lightened(0.12), UILib.EMBER,
 				UILib.CREAM, Vector2(300.0, 46.0))
@@ -440,8 +514,8 @@ class Board extends Control:
 			_lab(content, "ONE CARD LEFT - A PACK IS GUARANTEED TO FINISH THE SET.",
 					14, UILib.GOLD, Vector2(0.0, 246.0), 820.0)
 		if closed:
-			_lab(content, "THE FEAST IS CLOSED FOR THIS YEAR. THE ALBUM AND TROPHY STAY READ-ONLY UNTIL NEXT NOVEMBER.",
-					14, UILib.EMBER, Vector2(0.0, 276.0), 820.0)
+			_lab(content, "THE FEAST IS CLOSED FOR THIS YEAR. THE ALBUM AND TROPHY STAY READ-ONLY UNTIL %s."
+					% GameState.harvest_returns_text(), 14, UILib.EMBER, Vector2(0.0, 276.0), 820.0)
 		if status_text != "":
 			_lab(content, status_text, 14, UILib.GOLD, Vector2(0.0, 306.0), 820.0)
 
@@ -563,7 +637,7 @@ class Board extends Control:
 				var owned := GameState.harvest_has_card(cid)
 				HarvestCards.draw_card(slot, Rect2(Vector2.ZERO, slot.size),
 						HarvestCards.card(cid), owned, false, hovered_card == cid,
-						"" if GameState.harvest_season_open() else "RETURNS NOV 22")
+						"" if GameState.harvest_season_open() else GameState.harvest_returns_text())
 			)
 			slot.mouse_entered.connect(func() -> void:
 				hovered_card = cid
@@ -596,7 +670,8 @@ class Board extends Control:
 		album_art.draw.connect(func() -> void:
 			HarvestCards.draw_card(album_art, Rect2(Vector2.ZERO, album_art.size),
 					HarvestCards.card(selected_card), GameState.harvest_has_card(selected_card),
-					false, false, "" if GameState.harvest_season_open() else "RETURNS NOV 22")
+					false, false, "" if GameState.harvest_season_open()
+					else GameState.harvest_returns_text())
 		)
 		album_name = _lab(detail, "", 20, UILib.CREAM, Vector2(164.0, 0.0), 286.0)
 		album_rarity = _lab(detail, "", 13, UILib.GOLD, Vector2(164.0, 30.0), 286.0)
@@ -632,7 +707,8 @@ class Board extends Control:
 			album_rarity.add_theme_color_override("font_color", UILib.FAINT)
 			album_group.text = HarvestCards.group_label(selected_card)
 			if not GameState.harvest_season_open():
-				album_desc.text = "Not collected yet. Packs are closed until Nov 22."
+				album_desc.text = "Not collected yet. Packs are closed until %s." \
+						% GameState.harvest_returns_text()
 			else:
 				album_desc.text = "Not collected yet. Open a pack for a guaranteed new card."
 		if album_art != null:
@@ -644,7 +720,7 @@ class Board extends Control:
 		art.size = Vector2(380.0, 260.0)
 		content.add_child(art)
 		art.draw.connect(func() -> void:
-			HarvestCards.draw_trophy(art, Rect2(Vector2.ZERO, art.size))
+			HarvestCards.draw_trophy(art, Rect2(Vector2.ZERO, art.size), GameState.harvest_year())
 		)
 		_lab(content, "THE HARVEST QUEEN", 24, UILib.GOLD, Vector2(0.0, 276.0), 820.0)
 		var trophy_desc := _lab(content, "Awarded automatically at 20 / 20 cards.\nThe best hull in the creek: speed 260, value +45%, open-water rare bites +35%.\nSaved as a normal owned boat, so she is sailable from any dock.",
@@ -654,7 +730,7 @@ class Board extends Control:
 
 	func _open_reveal(res: Dictionary) -> void:
 		if String(res.get("error", "")) == "closed":
-			status_text = "PACKS ARE CLOSED UNTIL NOV 22."
+			status_text = "PACKS ARE CLOSED UNTIL %s." % GameState.harvest_returns_text()
 			tab = "feast"
 			_build()
 			return
@@ -762,7 +838,7 @@ class Board extends Control:
 					Color(UILib.DIM, 0.90))
 			var slide := (1.0 - award_t) * 60.0
 			var r := Rect2((CARD_W - 420.0) * 0.5, 60.0 + slide, 420.0, 280.0)
-			HarvestCards.draw_trophy(award_overlay, r)
+			HarvestCards.draw_trophy(award_overlay, r, GameState.harvest_year())
 			PixFont.draw_text_centered(award_overlay, CARD_W * 0.5, 24.0 + slide,
 					"20 / 20 - THE ALBUM IS COMPLETE", UILib.GOLD, 3, 1)
 			PixFont.draw_text_centered(award_overlay, CARD_W * 0.5, 362.0,

@@ -301,6 +301,8 @@ const TABLE := {
 static func get_art(key: String, season := "") -> Dictionary:
 	if season == "harvest":
 		return stylize(key)
+	if season == "frost":
+		return stylize_winter(key)
 	return TABLE.get(key, TABLE["pond"])
 
 
@@ -315,6 +317,113 @@ static func stylize(key: String) -> Dictionary:
 		out[k] = Color(String(o[k]))
 	out["season"] = "harvest"
 	return out
+
+
+## Winter palette override for every region (v1.11). Same contract as
+## stylize(): only day/night ramps, water, trees and banks change, so hit
+## targets, waterline and every fish sprite stay exactly where they were.
+static func stylize_winter(key: String) -> Dictionary:
+	var out: Dictionary = TABLE.get(key, TABLE["pond"]).duplicate(true)
+	var fallback := "open" if key.begins_with("open") else "pond"
+	var o: Dictionary = WINTER_OVERRIDES.get(key, WINTER_OVERRIDES[fallback])
+	for k in o.keys():
+		out[k] = Color(String(o[k]))
+	out["season"] = "frost"
+	return out
+
+
+## Deep-blue ice, pale banks and snow-laden trees. The water sits darker
+## than the snow so the bobber and the float line stay readable.
+const WINTER_OVERRIDES := {
+	"pond": {
+		"sky_top": "#5b7fa6", "sky_mid": "#8fb2c9", "sky_low": "#d6e6ef",
+		"night_top": "#0e1a2a", "night_mid": "#1b2c42", "night_low": "#3c5468",
+		"sun": "#f4fbff", "cloud": "#eef6fb",
+		"w_shallow": "#7fb0c4", "w_mid": "#4f7f96", "w_deep": "#25424f",
+		"w_surface": "#eaf6fb",
+		"mtn_far": "#9fb4c6", "mtn_mid": "#7d94aa", "mtn_near": "#566c80",
+		"tree": "#7f9a92", "tree_dark": "#566f6b",
+		"bank": "#e2edf4", "bank_dark": "#b8cbd8", "bank_light": "#f6fbff",
+		"bank_soil": "#7f8d99", "bank_soil_light": "#95a3ae",
+	},
+	"river": {
+		"sky_top": "#527396", "sky_mid": "#88a9bf", "sky_low": "#d2e2ec",
+		"night_top": "#0c1622", "night_mid": "#182738", "night_low": "#365064",
+		"sun": "#eef8ff", "cloud": "#e6f1f8",
+		"w_shallow": "#6fa3bc", "w_mid": "#417386", "w_deep": "#1f3844",
+		"w_surface": "#e4f3fa",
+		"mtn_far": "#96aabf", "mtn_mid": "#748ba2", "mtn_near": "#4f657a",
+		"tree": "#78918c", "tree_dark": "#506763",
+		"bank": "#d6e3ec", "bank_dark": "#a9bcc9", "bank_light": "#eff7fc",
+		"bank_soil": "#77858f", "bank_soil_light": "#8c9aa4",
+	},
+	"lake": {
+		"sky_top": "#48688c", "sky_mid": "#7fa1ba", "sky_low": "#cfe0eb",
+		"night_top": "#0a1420", "night_mid": "#152435", "night_low": "#314a5e",
+		"sun": "#f2fbff", "cloud": "#e8f3fa",
+		"w_shallow": "#6b9fb6", "w_mid": "#3e6f84", "w_deep": "#1c3542",
+		"w_surface": "#e6f5fc",
+		"mtn_far": "#8fa6bc", "mtn_mid": "#6d859d", "mtn_near": "#4a6076",
+		"tree": "#6d8b88", "tree_dark": "#486360",
+		"bank": "#dbe8f0", "bank_dark": "#aec2cf", "bank_light": "#f2fbff",
+		"bank_soil": "#7a8894", "bank_soil_light": "#909ea9",
+	},
+	"ocean": {
+		"sky_top": "#425f80", "sky_mid": "#7c9bb5", "sky_low": "#cddfe9",
+		"night_top": "#08121c", "night_mid": "#132132", "night_low": "#2c445a",
+		"sun": "#f6fdff", "cloud": "#ecf6fc",
+		"w_shallow": "#5f93aa", "w_mid": "#376278", "w_deep": "#172c3a",
+		"w_surface": "#e2f2fa",
+		"mtn_far": "#8aa2b6", "mtn_mid": "#68809a", "mtn_near": "#465d72",
+		"tree": "#6a8580", "tree_dark": "#465f5a",
+		"bank": "#cddde8", "bank_dark": "#a2b7c6", "bank_light": "#eaf6fc",
+		"bank_soil": "#6f7f8c", "bank_soil_light": "#8595a2",
+	},
+	"open": {
+		"sky_top": "#4c6b8f", "sky_mid": "#86a8c0", "sky_low": "#d4e4ee",
+		"night_top": "#0b1622", "night_mid": "#172638", "night_low": "#334d62",
+		"sun": "#f4fcff", "cloud": "#eaf5fb",
+		"w_shallow": "#6598b0", "w_mid": "#3c6b80", "w_deep": "#1a3140",
+		"w_surface": "#e6f5fc",
+		"mtn_far": "#92a8bd", "mtn_mid": "#70889f", "mtn_near": "#4c6378",
+		"tree": "#748f8a", "tree_dark": "#4e6762",
+		"bank": "#d8e5ee", "bank_dark": "#abbecb", "bank_light": "#f0faff",
+		"bank_soil": "#75838f", "bank_soil_light": "#8b99a4",
+	},
+	"open_kelp": {
+		"sky_top": "#4a6a7c", "sky_mid": "#7fa2a8", "sky_low": "#cfe2e4",
+		"night_top": "#0a1418", "night_mid": "#152428", "night_low": "#2e4a4a",
+		"sun": "#eefaff", "cloud": "#e4f2f2",
+		"w_shallow": "#5f8f92", "w_mid": "#386260", "w_deep": "#182f30",
+		"w_surface": "#e2f4f2",
+		"mtn_far": "#8aa0a2", "mtn_mid": "#688082", "mtn_near": "#485e60",
+		"tree": "#6d8a7a", "tree_dark": "#4a6356",
+		"bank": "#cfdfdc", "bank_dark": "#a3b8b4", "bank_light": "#edf8f6",
+		"bank_soil": "#6e7f7c", "bank_soil_light": "#84948f",
+	},
+	"open_trench": {
+		"sky_top": "#2a3a4e", "sky_mid": "#4e6478", "sky_low": "#8ea4b4",
+		"night_top": "#050a10", "night_mid": "#0e1820", "night_low": "#243444",
+		"sun": "#dceaf2", "cloud": "#b8cbd8",
+		"w_shallow": "#3c5464", "w_mid": "#243844", "w_deep": "#101c26",
+		"w_surface": "#c8dde8",
+		"mtn_far": "#5f7488", "mtn_mid": "#43566a", "mtn_near": "#2a3a4a",
+		"tree": "#4a5f60", "tree_dark": "#314244",
+		"bank": "#7f909e", "bank_dark": "#5d6e7c", "bank_light": "#9aabb8",
+		"bank_soil": "#4a5866", "bank_soil_light": "#5d6b78",
+	},
+	"island": {
+		"sky_top": "#54739a", "sky_mid": "#8dabc2", "sky_low": "#dbe9f1",
+		"night_top": "#0d1826", "night_mid": "#1a2b3e", "night_low": "#39536a",
+		"sun": "#f8fdff", "cloud": "#f0f8fc",
+		"w_shallow": "#77a8be", "w_mid": "#4b7a92", "w_deep": "#223e4c",
+		"w_surface": "#eefaff",
+		"mtn_far": "#9cadbe", "mtn_mid": "#7e91a4", "mtn_near": "#5a6e81",
+		"tree": "#7f9a8e", "tree_dark": "#5a7369",
+		"bank": "#f2f8fc", "bank_dark": "#cfdde6", "bank_light": "#ffffff",
+		"bank_soil": "#c8d6de", "bank_soil_light": "#dde8ee",
+	},
+}
 
 
 const HARVEST_OVERRIDES := {

@@ -121,6 +121,13 @@ static var BOATS := {
 	"boat_harvest": {"id": "boat_harvest", "name": "The Harvest Queen", "cost": 0,
 		"speed": 260.0, "value_mult": 1.45, "open_rare_bonus": 1.35, "award_only": true,
 		"desc": "Queen of the fleet. Fastest hull, +45% value, and open-water rare fish bite 35% more.", "owned": false},
+	# Frost Fair grand prize (v1.11). A near-equal to the Harvest Queen with a
+	# different strength: slightly slower, but her cabin keeps the night bite
+	# warm, so she is the best winter boat rather than a straight upgrade.
+	"boat_frost": {"id": "boat_frost", "name": "The Frost Queen", "cost": 0,
+		"speed": 250.0, "value_mult": 1.40, "open_rare_bonus": 1.30,
+		"night_bite": 0.85, "award_only": true,
+		"desc": "Flagship of the Fair. Fast, +40% value, rare bites +30%, and a warm cabin that quickens night bites.", "owned": false},
 }
 
 

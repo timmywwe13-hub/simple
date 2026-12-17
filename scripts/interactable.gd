@@ -52,7 +52,10 @@ func draw_prompt() -> void:
 		return
 	var bounce := sin(Time.get_ticks_msec() / 1000.0 * 5.0) * 2.0
 	var sub := prompt_label()
-	var w := maxf(PixFont.text_width("E", 2) + 4.0, PixFont.text_width(sub, 2)) + 20.0
+	# Touch players have no E key: name the button they actually have.
+	var touch := GameState.touch_ui_mode()
+	var key := "TAP TALK" if touch == "on" or (touch != "off" and DisplayServer.is_touchscreen_available()) else "E"
+	var w := maxf(PixFont.text_width(key, 2) + 4.0, PixFont.text_width(sub, 2)) + 20.0
 	var h := 48.0
 	var x := -w * 0.5
 	var y := -art_height() - h - 12.0 + bounce
@@ -63,7 +66,7 @@ func draw_prompt() -> void:
 	_pixel_rect(Rect2(x, y, 3.0, h), GameTheme.CREAM)
 	_pixel_rect(Rect2(x + w - 3.0, y, 3.0, h), GameTheme.CREAM)
 	_pixel_rect(Rect2(-6.0, y + h, 12.0, 6.0), bg)
-	PixFont.draw_text_centered(self, 0.0, y + 8.0, "E", GameTheme.GOLD, 2, 1)
+	PixFont.draw_text_centered(self, 0.0, y + 8.0, key, GameTheme.GOLD, 2, 1)
 	PixFont.draw_text_centered(self, 0.0, y + 26.0, sub, GameTheme.CREAM, 2, 1)
 
 

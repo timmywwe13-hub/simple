@@ -297,8 +297,10 @@ static func _draw_icon(ci: CanvasItem, r: Rect2, kind: String) -> void:
 			ci.draw_circle(Vector2(cx, by - s * 0.30), s * 0.18, wood)
 
 
-## Trophy plaque for the album's completion page / boat reveal.
-static func draw_trophy(ci: CanvasItem, r: Rect2) -> void:
+## Trophy plaque for the album's completion page / boat reveal. The year
+## comes from the save, so a 2026 (or later) completion never repeats the
+## 2025 ribbon the event first shipped with.
+static func draw_trophy(ci: CanvasItem, r: Rect2, year := 0) -> void:
 	ci.draw_rect(Rect2(r.position + Vector2(3.0, 4.0), r.size), Color(0, 0, 0, 0.30))
 	ci.draw_rect(r, GameTheme.WOOD_DARK)
 	ci.draw_rect(r.grow(-4.0), GameTheme.PANEL)
@@ -322,4 +324,5 @@ static func draw_trophy(ci: CanvasItem, r: Rect2) -> void:
 	ci.draw_string(ThemeDB.fallback_font, Vector2(r.position.x, r.position.y + 22.0),
 			"THE HARVEST QUEEN", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 14, GameTheme.GOLD)
 	ci.draw_string(ThemeDB.fallback_font, Vector2(r.position.x, r.position.y + 38.0),
-			"AUTUMN 2025", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 10, GameTheme.WHEAT)
+			"AUTUMN %d" % (year if year > 0 else GameState.harvest_year()),
+			HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 10, GameTheme.WHEAT)

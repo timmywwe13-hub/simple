@@ -2,7 +2,7 @@
 
 A simple, polished 2D fishing game with a collection-and-progression loop, built in **Godot 4.7** (GDScript, Canvas 2D rendering, no external assets).
 
-**Play in your browser:** [cottage-creek-fishing-v110.surge.sh](https://cottage-creek-fishing-v110.surge.sh/) · [cottage-creek-v110.surge.sh](https://cottage-creek-v110.surge.sh/) · [cottagecreek-v110.surge.sh](https://cottagecreek-v110.surge.sh/) · [creekfishing-v110.surge.sh](https://creekfishing-v110.surge.sh/)
+**Play in your browser** (v1.11.1 - walk on the frozen lake): [cottage-creek-fishing-v110.surge.sh](https://cottage-creek-fishing-v110.surge.sh/) · [cottage-creek-v110.surge.sh](https://cottage-creek-v110.surge.sh/) · [cottagecreek-v110.surge.sh](https://cottagecreek-v110.surge.sh/) · [creekfishing-v110.surge.sh](https://creekfishing-v110.surge.sh/)
 **GitHub Pages mirror:** [timmywwe13-hub.github.io/simple/build/web](https://timmywwe13-hub.github.io/simple/build/web/)
 **Seeing an old cached build?** Open [reset.html](https://cottage-creek-fishing-v110.surge.sh/reset.html) once, then reload the game.
 
@@ -45,7 +45,8 @@ godot --headless --path . --export-release Web build/web/index.html
 | Settings | menu or pause button `SETTINGS`, or `F11` for fullscreen |
 | What's New / patch notes | menu or pause button `WHAT'S NEW`, `U` in Town |
 | Play the Lucky Lily (Town) | walk to the riverboat and press `E` |
-| Harvest Feast board (Town) | walk to the long table and press `E`; also the menu's `HARVEST FEAST` / `FEAST & ALBUM` button |
+| Harvest Feast / Frost Fair board (Town) | walk to the long table and press `E`; also the menu's season row (`HARVEST FEAST` / `FROST FAIR` / `SEASON & ALBUM`) |
+| Season calendar | the same menu row between events, or `CALENDAR` on the Fair board |
 | Cycle fishing spots (gamepad) | shoulder buttons |
 | Everything else (gamepad) | left stick / D-pad, `A`/`X`, `B` to pause/back |
 | Quit | close window |
@@ -59,6 +60,18 @@ left thumb while fishing with the right. Set **TOUCH UI** to `ON` to use the
 controls on a desktop, or `OFF` to hide them on a tablet; `AUTO` follows the
 device.
 
+### Developer codes (typed on the number row, in Town or at the water)
+
+| Code | What it does |
+|---|---|
+| `2222` | Unlock everything: coins, gear, boats, all regions, the full Index, the 20-card Feast album + The Harvest Queen, and 999 Fair tokens. **It no longer changes the season** - the world keeps whatever the real calendar says |
+| `1219` | Toggle **the Frost Fair** off-season (Dec 19 is its start date). The winter palette comes in and the pond, river and lake freeze solid so you can walk on the ice |
+| `1122` | Toggle **the Harvest Feast** off-season (Nov 22). Autumn palette, open packs, the autumn world |
+
+Only one event can be forced at a time, the flags live in the running session
+only and are never written to the save, so a cheated save opens on the real
+calendar the next launch.
+
 ## Gameplay loop
 
 1. **Cast** — aim with the mouse, press `SPACE`/click to cast the bobber.
@@ -70,10 +83,11 @@ device.
 7. **Progress** — unlock the River, Lake, and Deep Sea regions by coins; each has its own fish table. Day/night, weather, daily catches and daily market demand change which fish are worth chasing.
 8. **Coconut Isle** — sail east from the Deep Sea to a tropical beach. Buy the axe in the shop, chop the palms for coconuts (each palm regrows in 20 minutes, with a timer over the stump), then spend the coconuts in **Coconut Isle Crafting** to build rods 25% better than every shop rod. The isle's own fish only bite with bait.
 9. **The Lucky Lily** — walk to the toy-coin riverboat in Town and press `E`. Pick a stake from 10 to 500 coins, then call **Skipper's Coin**, pick a **Pearl Shell**, or spin the **Lucky Catch** reel. Every payout includes the returned stake; the ledger tracks your session and lifetime results.
-10. **The Harvest Feast (Nov 22 – Dec 1)** — the whole world turns autumn and a sixth Town walk-up appears: the long table. Catch the five seasonal fish, donate fish to grow the table through four stages, and spend Feast tokens on 3-card packs. A free pack lands every event day. Collect all 20 cards to be awarded **The Harvest Queen**, a gilded hull with the Sea Trawler's stats. Packs and earning close on Dec 1 at 23:59; the album, spares, trophy and boat stay forever, and a 19/20 near-miss finishes next November.
-11. **Species mastery** — every species counts toward Bronze (5 catches), Silver (15) and Gold (40). Each medal pays once (25 / 100 / 300 coins), and each Gold species adds +0.5% to every sale up to +15%. Your Angler Rank totals 204 mastery points across 68 species: Novice, Apprentice, Angler, Veteran, Master, Legend.
-12. **Daily challenges and set lines** — the Quest Board in Town carries three daily challenges with streak-scaled payouts and a 150-coin completion bonus. Buy a Willow (300), Braided (800) or Trotline Rack (1,600) and press `P` on a bank to leave a line for eight minutes; collect one fish when the bell rings. Lines never break your catch streak.
-13. **The Angler's Almanac** — a full-screen reference from the menu or pause screen: rank progress, all 68 species and their medals, today's board, lifetime records and three rotating field notes.
+10. **The Harvest Feast (Nov 22 – Dec 1)** — the whole world turns autumn and the town's long table opens. Catch the five seasonal fish, donate fish to grow the table through four stages, and spend Feast tokens on 3-card packs. A free pack lands every event day. Collect all 20 cards to be awarded **The Harvest Queen**, a gilded hull with the Sea Trawler's stats. Packs and earning close on Dec 1 at 23:59; the album, spares, trophy and boat stay forever, and a 19/20 near-miss finishes next November.
+11. **The Frost Fair (Dec 19 – Jan 6)** — the same pitch re-dresses for winter: ice-blue awning, icicles, post lanterns and a fir. The creek freezes over (all regions get a winter palette, snow weather and snowfall), **the pond, river and lake turn to blue ice you can walk out onto**, five winter fish bite only during the Fair, and a 15-card album trades in Fair tokens. Donate fish to light **the Lantern Ice** through four stages for bonus packs. Finish 15/15 for **The Frost Queen** (speed 250, +40% value, rare bites +30%, warm cabin). January 6 closes packs; the album and trophy stay forever. No ice-fishing spot is gated behind a purchase: the Fair is playable on day one. The **Season Calendar** lists both events, their windows and countdowns.
+12. **Species mastery** — every species counts toward Bronze (5 catches), Silver (15) and Gold (40). Each medal pays once (25 / 100 / 300 coins), and each Gold species adds +0.5% to every sale up to +15%. Your Angler Rank totals 219 mastery points across 73 species: Novice, Apprentice, Angler, Veteran, Master, Legend.
+13. **Daily challenges and set lines** — the Quest Board in Town carries three daily challenges with streak-scaled payouts and a 150-coin completion bonus. Buy a Willow (300), Braided (800) or Trotline Rack (1,600) and press `P` on a bank to leave a line for eight minutes; collect one fish when the bell rings. Lines never break your catch streak.
+14. **The Angler's Almanac** — a full-screen reference from the menu or pause screen: rank progress, all 73 species and their medals, today's board, lifetime records and three rotating field notes.
 
 **Gambling is toy-coins only.** The Lucky Lily never takes real money, never sells chips and cannot be topped up with a purchase. Its fixed odds carry a house edge, and casino coins are kept separate from fish sales and the 2X coin event.
 
@@ -112,14 +126,52 @@ res://scripts/casino.gd    # Lucky Lily riverboat art and toy-coin panel
 res://scripts/FishDB.gd  # All fish data + regional tables
 res://scripts/ShopDB.gd  # Rods / lines / baits / buckets data
 res://scripts/GameTheme.gd # Cottagecore color palette + rarity tiers
-res://scripts/season_theme.gd # Seasonal palette token tables (autumn UI pass)
+res://scripts/season_theme.gd # Seasonal palette token tables (autumn + winter UI)
+res://scripts/season_db.gd  # Event calendar: Nov 22-Dec 1 feast, Dec 19-Jan 6 fair, year rollover
+res://scripts/season_calendar.gd # Calendar/hub screen, reachable from the menu and the Fair
 res://scripts/harvest_cards.gd # 20-card Harvest album data + code-drawn card art
-res://scripts/harvest_table.gd # Town long table, FEAST/ALBUM board, pack reveals
+res://scripts/frost_cards.gd # 15-card Frost Fair album data + code-drawn card art
+res://scripts/harvest_table.gd # Town stall (both seasons), FEAST board, pack reveals
+res://scripts/frost_fair.gd # Frost Fair board: FAIR/ALBUM/TROPHY, Lantern Ice donations
 res://scripts/region_art.gd # Per-place palettes, props, music/ambience keys
 res://scripts/ui_lib.gd  # Tiny code-only UI toolkit
 res://scripts/touch_controls.gd # On-screen touch controls for phones/tablets
 res://scripts/fish_art.gd # Procedural pixel-ish fish drawing (shared)
+res://tests/offseason_check.gd # Headless closed-season regression (run manually, excluded from exports)
 ```
+
+## Updates (v1.11.1)
+
+- **The admin code no longer changes the season** — typing `2222` used to force the Harvest Feast on, so the world went autumn the moment the code was accepted and the winter Fair could never be seen. It still hands over every unlock; only the calendar override moved out
+- **`1219` / `1122` dev codes** — toggle the Frost Fair and the Harvest Feast off-season (the digits are the days they open). One at a time, session-only, never saved, and they work in Town as well as at the water
+- **You can walk on the frozen lake** — while the Fair runs the pond, river and lake are a blue ice slab with a snow crust, cracks and trapped bubbles. Walk east past the end of the bank and the fisher steps out onto it; the feet, the rod tip, the shadow and the line all follow the ice surface
+- **Ice fishing** — casting drops a chipped hole under the bobber (the aim shows where it will land), footsteps kick up snow instead of dust, and the lily pads, ducks, loons, rowboat and river whitewater stay away until the thaw
+- **The boat is hauled out** — `B` on a frozen spot says so and points at the Deep Sea, which never freezes, so the open-water route and Coconut Isle stay reachable all winter
+- **Frozen copy** — the arrival banner and the spot message read `FROZEN SOLID - WALK EAST ONTO THE ICE`, the HUD hint switches to the ice, and a mid-session melt (calendar or dev code) walks the fisher back to the bank
+
+## Updates (v1.11.0)
+
+- **The Frost Fair** - a second event, **Dec 19 to Jan 6**, freezes the creek: winter palettes for all eight regions, snow on the banks, snow/squall weather, snowflake particles and a slightly slower bite in snow. January belongs to the Fair that opened in December, including the album year on the trophy
+- **A 15-card winter album** - five winter fish plus lanterns, cider, the mistletoe market, the rink, the frost arch, a frozen pond, the first snow, the long night, a snow hare and a brass bell. One free pack per Fair day or 20 tokens; spares refund tokens; a 5x3 grid so the Fair is not a copy of the Feast layout
+- **The Lantern Ice** - donate fish to light four stages of lanterns. Each stage pays a bonus pack and tokens, and a finished ice still pays tokens so a late album is never stranded
+- **The Frost Queen** - finish 15/15 and the winter flagship is awarded automatically: speed 250, value +40%, open-water rare bites +30%, and a warm cabin that quickens night bites. She ties the Harvest Queen rather than power-creeping her, and is never for sale
+- **Five winter species** - Frost Minnow, Lantern Smelt, Glass Perch, Ember Burbot and the Legendary Frost Pike join the book: **73 species**, **219** mastery points, all listed year round with a return date when their event is closed
+- **One stall, two events** - the town pitch re-dresses for winter (ice-blue awning, icicles, post lanterns, a lantern crate, a fir) and the mounted sign reads `FROST FAIR`. No new walk-up crowds the town row, and no ice-fishing spot is locked behind a purchase
+- **Season Calendar** - a new screen (menu season row between events, or `CALENDAR` on the Fair board) lists both events with windows, live countdown, album progress, trophy state and an `OPEN` button
+- **Menu copy follows the calendar** - the row reads `HARVEST FEAST`, `FROST FAIR` or `SEASON & ALBUM`; the Index tags closed seasonal fish with their next start, and the `FROST` filter appears only while the Fair runs
+- **Save-safe** - a v1.10 save opens with an empty winter album, and `force_harvest` / `force_frost` remain session-only dev flags
+- **Tests** - `tests/offseason_check.gd` grew from 12 to 30 checks: both windows, the Jan 1 rollover, edition year, closed pools, the 15-card album, closed-pack refusal, the one-shot trophy and the derived mastery maximum. v1.11.1 adds 10 more (40 total) for the admin code and the season dev codes, plus a windowed playtest harness in `tests/playtest_ice.gd`
+
+## Updates (v1.10.1)
+
+- **The feast closes on time** - the `2222` admin unlock used to save its "force the feast on" flag, so a cheated save kept the Harvest Feast running (autumn palette, open packs, a frozen 10-day countdown) long after Dec 1. The flag is now session-only and older saves are rewritten without it
+- **68 species, all year** - the Fish Index and its completion bar now always count all **68** species, so the collection stops dropping to 63 the day the feast closes. Harvest fish stay listed and tagged `CLOSED UNTIL NOV 22, 2027`
+- **No stranded quests** - a Harvest quest you finished but never turned in pays out automatically at the close instead of waiting until next November
+- **Real dates** - closed-season copy reads `NOV 22, 2027` (not a bare `NOV 22` that looks like next week) and the Queen's plaque prints the year the album was finished instead of a hardcoded `AUTUMN 2025`
+- **Archive polish** - after the close the board opens on your ALBUM (or TROPHY), reads `HARVEST FEAST ARCHIVE`, and the free-pack button says `FEAST CLOSED` rather than claiming you already used it. Daily x2 and hot-market picks only ever choose catchable fish, and the HUD shortcut note says `1-2 SPOTS` on a fresh save
+- **Honest daily numbers** - the Quest Board and Almanac preview each daily at what it actually pays (streak + 2X event), and the all-three **150-coin** bonus now doubles with the 2X window instead of being added raw
+- **Touch fixes** - the thumb-stick reaches open water, the open-water zones and Coconut Isle at the screen edge exactly like `A`/`D`; the portrait rotate warning now swallows taps instead of letting them press START or buy something behind it; a held stick is released when the device turns. Touch prompts say `TAP HOOK`, `TAP TALK` and `LINE / IDX / MENU` instead of `SPACE`, `E`, `P` and `ESC`
+- **Smaller fixes** - a maxed axe shows a disabled `MAX` row in both shops instead of a live `OWNED` button that answered "not enough coins", Reset Progress cancels an in-flight cast/reel so the fresh save cannot resume the old hook, and the start-menu 2X strip is no longer drawn under the panel at 960x540 and below
 
 ## Updates (v1.10)
 
@@ -154,7 +206,7 @@ res://scripts/fish_art.gd # Procedural pixel-ish fish drawing (shared)
 - **20-card album** - Fish, Feast, Places and Critters. Packs open immediately (never stranded at close), 3 cards each, no dupes inside a pack, guaranteed new card until complete, hard pity at six packs, duplicates pay 5 tokens as `SPARES`, and The Grand Tom card is also granted on the legendary catch
 - **The Harvest Queen** - awarded automatically at 20/20, the best hull in the creek (speed 260, value +45%, open-water rare bites +35%), award-only, saved as a normal owned boat, with a gilded autumn renderer and festival canopy
 - **Five seasonal fish + three quests** - Pumpkinseed Sunny, Cranberry Darter, Maple Leaf Koi, Wattle Grouper and The Grand Tom (night, anywhere). A Full Plate, Potluck and The Grand Tom pay tokens. The Harvest Lantern is 40 tokens and draws rarer night fish
-- **Deadline clarity** - album header, countdown pill, HUD chip warning in the final three days, `CARDS CLOSE TONIGHT` on Dec 1, then a permanent read-only album with `RETURNS NOV 22` slots and `PACKS CLOSED UNTIL NOV 22`
+- **Deadline clarity** - album header, countdown pill, HUD chip warning in the final three days, `CARDS CLOSE TONIGHT` on Dec 1, then a permanent read-only album with dated `RETURNS NOV 22, <year>` slots and a dated `PACKS CLOSED UNTIL` line
 - **Web rebuild** - the v1.9 Web export replaces `build/web/`
 
 ## Updates (v1.8.1)
@@ -176,7 +228,7 @@ res://scripts/fish_art.gd # Procedural pixel-ish fish drawing (shared)
 - **Every place looks like itself** - each region has its own sky, water, banks, treeline and set pieces, and the palette crossfades over ~0.8s when you change spots. The Pond has lilies, reeds, willows, ducks and dragonflies; the River has current streaks, a gravel bar, birches, a plank bridge and white water; the Lake has a dock, rowboat, island cabin with chimney smoke, mist and loons; the Deep Sea has swells, a stone quay, lighthouse, gulls and a sailboat. Spot changes show an arrival banner with the place's name and tagline
 - **Settings** - music/SFX sliders, fullscreen (`F11`), reduce motion, touch UI Auto/On/Off, quality and a confirmed reset progress, from the menu or pause menu. Saved with your game; old saves gain the defaults
 - **Save safety** - atomic temp-file writes with a checksum, a `.bak` fallback when the main save is corrupt, debounced autosave (once a second max) and an on-screen `SAVED` toast. Travel, quit and focus-loss flush immediately, so a browser tab close no longer loses a catch
-- **Rod timing** - higher rods reel faster but the green target is smaller and jumps to a new spot every pass, so holding a click on one spot no longer works. The shop now shows `PRECISION: 0-4` per rod
+- **Rod timing** - higher rods reel faster but the green target is smaller and jumps to a new spot every pass, so holding a click on one spot no longer works. The shop now shows `PRECISION: 0-4` per rod (superseded in v1.8.1: the green is picked once per fish and gets wider with each rod tier)
 - **Touch overhaul** - analog thumb-stick, safe-area insets, large touch targets, context-only buttons, a portrait rotate overlay, touch HUD hints and an aim reticle. The small buttons no longer cover the water while you fish
 - **Fish Index 2.0** - pick any species (hover, click, tap or arrow keys) for a detail pane with art, rarity, description, where/when it bites, personal best, catch count and per-region completion
 - **Fish art polish** - tapered, shaded bodies with a lighter belly and dorsal sheen, flared forked tails, fin rays, gills, lateral lines, glinting eyes and cleaner pattern work. Bills, whiskers and streamers fit inside the card, and tails are no longer hidden behind the body
@@ -313,7 +365,8 @@ Live at <https://timmywwe13-hub.github.io/simple/build/web/>.
 
 ### Surge
 
-The same committed build is mirrored on four current Surge subdomains:
+The same committed build is mirrored on four current Surge subdomains (the
+`-v110` tag names the v1.11 line; patches ride the same four domains):
 
 - <https://cottage-creek-fishing-v110.surge.sh/>
 - <https://cottage-creek-v110.surge.sh/>

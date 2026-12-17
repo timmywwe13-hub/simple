@@ -12,7 +12,11 @@ const MASTERY_THRESHOLDS := [5, 15, 40]
 const MASTERY_NAMES := ["NONE", "BRONZE", "SILVER", "GOLD"]
 const MASTERY_COINS := [0, 25, 100, 300]
 const MASTERY_POINTS := [0, 1, 2, 3]
-const MASTERY_MAX_POINTS := 204          # 68 species x 3 points
+## Derived, not hardcoded: adding winter species must not leave the rank bar
+## claiming a maximum the book has already passed (v1.10 shipped 204 for 68;
+## v1.11 adds five Fair fish).
+static func mastery_max_points() -> int:
+	return FishDB.all_ids("").size() * 3
 const GOLD_BONUS_PER_SPECIES := 0.005
 const GOLD_BONUS_CAP := 0.15             # 30 gold species
 const DAILY_BONUS := 150

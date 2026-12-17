@@ -6,9 +6,53 @@ extends RefCounted
 ## list. Bump VERSION and add a new entry on every release; the menu shows
 ## a "!" badge until the player opens the screen once (GameState.seen_version).
 
-const VERSION := "1.10"
+const VERSION := "1.11.1"
 
 const ENTRIES := [
+	{
+		"version": "1.11.1",
+		"title": "WALK ON THE ICE",
+		"items": [
+			"THE ADMIN CODE NO LONGER CHANGES THE SEASON - typing 2222 used to force the Harvest Feast on, so the whole world went autumn the moment it was accepted (and the winter Fair could never appear). It still hands over everything: coins, gear, every region, the full Index, the 20-card Feast album, the Harvest Queen and 999 Fair tokens. Only the season is left alone now, and it follows the real calendar.",
+			"TWO DEV CODES FOR THE EVENTS - 1219 toggles the Frost Fair and 1122 toggles the Harvest Feast off-season (the digits are the days they open: Dec 19 and Nov 22). One runs at a time, the UI palette and the world crossfade with them, and neither is ever written to your save. They work in Town as well as at the water.",
+			"YOU CAN WALK ON THE FROZEN LAKE - while the Fair runs the pond, the river and the lake freeze solid: a pale blue ice slab with a snow crust, cracks and trapped bubbles over the dark water. Walk east past the end of the bank and the fisher steps out onto the ice, which holds.",
+			"ICE FISHING - with the sheet in, casting drops a chipped hole under the bobber (the aim shows where it will land), the footfall kicks up snow instead of dust, and the lily pads, ducks, loons, rowboat and river whitewater are gone until the thaw. The HUD hint changes to tell you the ice is walkable.",
+			"THE BOAT IS HAULED OUT - pressing B on a frozen spot explains the boat is out of the water for the Fair and points you at the Deep Sea, which never freezes, so Coconut Isle and the open-water route stay reachable all winter.",
+			"FROZEN COPY - the arrival banner and the spot-change message read FROZEN SOLID - WALK EAST ONTO THE ICE instead of the summer tagline, and the world melts back the moment the Fair closes (including mid-session, when a dev code or the calendar flips it).",
+		],
+	},
+	{
+		"version": "1.11.0",
+		"title": "THE FROST FAIR",
+		"items": [
+			"THE FROST FAIR - a second seasonal event runs Dec 19 to Jan 6 local time. The creek freezes: ice-blue skies, snow on the banks, frost on every region, a heavier snow squall weather and snowflake weather, and dusk still arrives early. January belongs to the Fair that opened in December, and the calendar knows it.",
+			"15 WINTER CARDS - a smaller album than the Feast on purpose (5x3): five winter fish plus lanterns, hot cider, the mistletoe market, the ice rink, the frost arch, a frozen pond, the first snow, the long night, a snow hare and a brass bell. One free pack per Fair day or 20 tokens; spares pay tokens back.",
+			"THE LANTERN ICE - donate fish to light the Fair's lanterns. Each stage pays a bonus pack and tokens; a stage-4 ice keeps paying tokens for donations so the album can always be finished.",
+			"THE FROST QUEEN - finish 15/15 and the winter flagship is awarded automatically. Speed 250, value +40%, open-water rare bites +30%, and a warm cabin that quickens night bites. She ties the Harvest Queen rather than beating her, and she can never be bought.",
+			"FIVE WINTER SPECIES - Frost Minnow (pond), Lantern Smelt (river), Glass Perch (lake), Ember Burbot (ocean) and the Legendary Frost Pike (lake, night). They only bite during the Fair; the Index keeps all 73 species listed all year and tags the closed ones with their return date.",
+			"ONE STALL, TWO EVENTS - the town pitch re-dresses for the Fair: ice-blue awning, icicles, post lanterns, a lantern crate and a small fir instead of pumpkins and corn. The mounted sign reads FROST FAIR while it runs.",
+			"SEASON CALENDAR - a new screen lists every event with its window, live countdown, album progress, trophy state and an OPEN button. Reachable from the season row on the main menu, from between-events play, and from the Fair board in Town. The row is named after the event that is actually running.",
+			"WINTER AT NIGHT - the Fair's weather table mixes snow and squalls, bites slow slightly in snow, and reduce-motion drops the snowflakes along with the leaves.",
+			"SAVE-SAFE - a v1.10 save opens with an empty winter album; winter state merges over defaults, and the dev force flags stay session-only.",
+		],
+	},
+	{
+		"version": "1.10.1",
+		"title": "THE FEAST IS CLOSED",
+		"items": [
+			"THE FEAST CLOSES ON TIME - the 2222 admin unlock used to save its 'force the feast on' flag, so a cheated save kept the Harvest Feast running (autumn palette, open packs and a frozen 10-day countdown) long after Dec 1. The flag is now session-only: the next launch sees the real calendar.",
+			"68 SPECIES, ALL YEAR - the Fish Index and its completion bar now always count all 68 species, so the collection no longer drops to 63 the day the feast closes and jumps back on Nov 22. Harvest fish stay listed and tagged [HARVEST], with 'CLOSED UNTIL NOV 22, 2027' on their entry.",
+			"NO STRANDED QUESTS - a Harvest quest you finished but never turned in now pays out automatically when the feast closes, instead of waiting until next November.",
+			"REAL DATES - closed-season copy says NOV 22, 2027 instead of a bare NOV 22 that reads like next week, and the Harvest Queen's plaque carries the year the album was actually finished (it was hardcoded to AUTUMN 2025).",
+			"ARCHIVE POLISH - after the close the board opens on your ALBUM (or TROPHY), reads HARVEST FEAST ARCHIVE, and the free-pack button says FEAST CLOSED instead of claiming you already used it.",
+			"THE DAILY CATCH AND HOT DEMAND only ever pick fish that can actually bite today, so a closed feast cannot pin them on a Harvest species.",
+			"HUD SPOT NOTE - the fishing HUD now says 1-2 SPOTS on a fresh save instead of promising 1-4.",
+			"HONEST DAILY NUMBERS - the Quest Board and Almanac now show what a daily actually pays (streak and the 2X event included), and the all-three completion bonus doubles with the 2X window like every other coin reward.",
+			"TOUCH FIXES - the thumb-stick now reaches the open-water zones and Coconut Isle exactly like the keyboard at the screen edge, the rotate-device warning swallows taps instead of letting them hit the menu behind it, and a held stick is released when the phone turns.",
+			"TOUCH PROMPTS NAME TOUCH BUTTONS - TAP HOOK, TAP TALK and the LINE / IDX / MENU hints replace SPACE, E, P and ESC for touch players.",
+			"SMALLER FIXES - a fully upgraded axe shows a disabled MAX row instead of a live OWNED button that answered 'not enough coins', Reset Progress cancels an in-flight cast or reel, and the 2X strip on the start menu is no longer hidden behind the panel on short screens.",
+		],
+	},
 	{
 		"version": "1.10",
 		"title": "THE ANGLER ALMANAC",
@@ -136,13 +180,13 @@ static func mark_seen() -> void:
 
 ## Build the scrolling patch-note body inside any VBoxContainer.
 static func fill(body: VBoxContainer) -> void:
-	var event_text := "2X COIN EVENT - 12 HOURS OF DOUBLE COINS"
-	var event_color := GameTheme.GOLD
+	# The 2X window rolls every 12 hours, so this banner must read from the
+	# live clock: a hardcoded "HAS ENDED" made a running event look dead.
+	var event_text := "2X COIN EVENT - STARTS SOON"
+	var event_color := GameTheme.FAINT
 	if GameState.event_active():
 		event_text = "2X COIN EVENT IS LIVE - %s LEFT" % GameState.event_time_text()
-	else:
-		event_text = "THE 2X COIN EVENT HAS ENDED - THANKS FOR PLAYING"
-		event_color = GameTheme.FAINT
+		event_color = GameTheme.GOLD
 	var banner := UILib.label(body, event_text, 17, event_color, true)
 	banner.custom_minimum_size = Vector2(0.0, 30.0)
 

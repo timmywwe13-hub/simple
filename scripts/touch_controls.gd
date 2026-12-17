@@ -48,6 +48,10 @@ var _stick_center := Vector2.ZERO
 var _stick_radius := STICK_RADIUS
 var _touch_seen := false
 var _settings_mode := ""
+## Full-screen blocker for the portrait warning. The overlay is drawn on a
+## MOUSE_FILTER_IGNORE canvas, so without this the emulated click from a tap
+## fell through to whatever menu row or shop button sat underneath.
+var _portrait_block: Control
 
 
 func setup(p_mode: String) -> void:
@@ -58,6 +62,14 @@ func setup(p_mode: String) -> void:
 	_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_canvas.draw.connect(_draw_controls)
 	add_child(_canvas)
+	# Its own layer so it sits above any native Buttons in the scene, and a
+	# STOP mouse filter so taps land on the warning instead of the UI below.
+	_portrait_block = Control.new()
+	_portrait_block.mouse_filter = Control.MOUSE_FILTER_STOP
+	_portrait_block.visible = false
+	_portrait_block.z_index = 50
+	_portrait_block.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_portrait_block)
 	get_viewport().size_changed.connect(relayout)
 	sync_settings(true)
 	relayout()
@@ -96,8 +108,16 @@ func set_enabled(value: bool) -> void:
 func relayout() -> void:
 	view_size = get_viewport().get_visible_rect().size
 	scale_f = clampf(minf(view_size.x / 960.0, view_size.y / 540.0), 0.68, 2.2)
+	var was_portrait := portrait
 	portrait = view_size.y > view_size.x * 1.02
+	if was_portrait != portrait:
+		# A stick held while the phone turns sideways stays pushed after
+		# rotating back: its release lands on the warning and is swallowed.
+		_release_all()
 	_build_buttons()
+	if _portrait_block:
+		_portrait_block.visible = enabled and portrait
+		_portrait_block.mouse_filter = Control.MOUSE_FILTER_STOP
 	if _canvas:
 		_canvas.queue_redraw()
 
@@ -132,8 +152,11 @@ func consume_tap(id: String) -> bool:
 ## True when `pos` sits on a visible control, so gameplay code can ignore
 ## the emulated mouse click that comes with the touch.
 func blocks_click(pos: Vector2) -> bool:
-	if not enabled or portrait:
+	if not enabled:
 		return false
+	# While the rotate warning is up it owns the whole screen.
+	if portrait:
+		return true
 	if _stick_visible() and pos.distance_to(_stick_center) <= _stick_radius + 18.0 * scale_f:
 		return true
 	for b in buttons:
@@ -281,7 +304,11 @@ func _input(event: InputEvent) -> void:
 		if not _touch_seen:
 			_touch_seen = true
 			sync_settings(true)
-		if not enabled or portrait:
+		if enabled and portrait:
+			# swallow every touch so nothing activates behind the warning
+			get_viewport().set_input_as_handled()
+			return
+		if not enabled:
 			return
 		if e.pressed:
 			if _stick_visible() and e.position.distance_to(_stick_center) <= _stick_radius + 24.0 * scale_f:

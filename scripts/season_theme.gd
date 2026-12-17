@@ -66,9 +66,39 @@ const HARVEST_TABLE := {
 	"MOUNTAIN_FAR": "#a57a5a", "MOUNTAIN_MID": "#7d5640",
 }
 
+const WINTER_TABLE := {
+	"INK": "#152030",
+	"CREAM": "#eaf4fb",
+	"PAPER": "#e2eef7",
+	"PANEL": "#182433",
+	"PANEL_LIGHT": "#33475e",
+	"WOOD": "#5f7488",
+	"WOOD_DARK": "#34424f",
+	"GOLD": "#e8c56a",
+	"LEAF": "#6f9a8c",
+	"PUMPKIN": "#c96a4a",
+	"CRANBERRY": "#8e3a4a",
+	"WHEAT": "#dfeaf2",
+	"EMBER": "#c96a4a",
+	"HUSK": "#4a5a68",
+	"BUTTON_HOVER": "#4a6a80",
+	"BUTTON_PRESS": "#25384a",
+	"SUBTEXT": "#b8cddb",
+	"DIM": "#0a1622",
+	"FAINT": "#8ba0b0",
+	"RARITY_OUTLINE": "#a8cfe0",
+	"PANEL_BORDER": "#2a3c4e", "BUTTON_BORDER": "#2a3c4e", "BUTTON_BORDER_PRESS": "#16232f",
+	"SKY_TOP": "#5b7fa6", "SKY_MID": "#8fb2c9", "SKY_LOW": "#d6e6ef",
+	"CLOUD": "#eef6fb",
+	"GRASS": "#8fa8a0", "GRASS_DARK": "#6d8a86",
+	"DIRT": "#4a5866", "DIRT_LIGHT": "#5f7284",
+	"MOUNTAIN_FAR": "#8fa4b8", "MOUNTAIN_MID": "#6b8199",
+}
+
 const TABLES := {
 	"default": DEFAULT_TABLE,
 	"harvest": HARVEST_TABLE,
+	"frost": WINTER_TABLE,
 }
 
 static var _current := "default"
@@ -99,6 +129,10 @@ static func current_id() -> String:
 
 static func is_harvest() -> bool:
 	return _current == "harvest"
+
+
+static func is_winter() -> bool:
+	return _current == "frost"
 
 
 static func color(name: String, fallback := Color.WHITE) -> Color:

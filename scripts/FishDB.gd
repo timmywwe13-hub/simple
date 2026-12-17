@@ -565,6 +565,48 @@ static var FISH := {
 		"weight_kg": [6.0, 18.0], "coin": 700, "catch_rate": 0.05,
 		"desc": "A bronze-and-umber legend that fans its tail in the dark.",
 	},
+	# --- Frost Fair seasonal species (v1.11). Same rule as the Feast: they
+	# stay in the Index all year and only enter the bite pool while the
+	# Fair runs, so the winter tables are not a separate fish book. ---
+	"frost_minnow": {
+		"id": "frost_minnow", "name": "Silver Frost Minnow", "rarity": "Common", "region": "pond",
+		"shape": "minnow", "pattern": "plain", "season": "frost",
+		"palette": {"body": "#a9c4d8", "belly": "#e6f2fa", "fin": "#7d9bb2", "eye": "#1b2733"},
+		"weight_kg": [0.02, 0.08], "coin": 26, "catch_rate": 1.0,
+		"desc": "A pale sliver that shelters under the first skin of ice.",
+	},
+	"lantern_smeltt": {
+		"id": "lantern_smeltt", "name": "Lantern Smelt", "rarity": "Uncommon", "region": "river",
+		"shape": "minnow", "pattern": "spots", "season": "frost",
+		"palette": {"body": "#d9a95a", "belly": "#f7e6bc", "fin": "#b07a3c", "eye": "#2a2018"},
+		"weight_kg": [0.08, 0.3], "coin": 52, "catch_rate": 0.7,
+		"desc": "Drawn to the lantern light strung along the frozen bank.",
+	},
+	"glass_perch": {
+		"id": "glass_perch", "name": "Glass Perch", "rarity": "Rare", "region": "lake",
+		"shape": "round", "pattern": "scales", "season": "frost",
+		"palette": {"body": "#8fc7c2", "belly": "#e2f6f2", "fin": "#5f9a9a", "eye": "#163038"},
+		"weight_kg": [0.6, 2.2], "coin": 140, "catch_rate": 0.4,
+		"features": ["streamer"],
+		"desc": "Almost transparent under the ice; its scales catch the fair lights.",
+	},
+	"ember_burbot": {
+		"id": "ember_burbot", "name": "Ember Burbot", "rarity": "Epic", "region": "ocean",
+		"shape": "round", "pattern": "speckle", "season": "frost",
+		"palette": {"body": "#8a5a4a", "belly": "#e0b090", "fin": "#5f3a30", "eye": "#f2c14e"},
+		"weight_kg": [3.0, 11.0], "coin": 300, "catch_rate": 0.22,
+		"features": ["fangs", "big_mouth"],
+		"desc": "A warm-blooded bottom feeder that glows faintly in the trench dark.",
+	},
+	"frost_pike": {
+		"id": "frost_pike", "name": "The Frost Pike", "rarity": "Legendary", "region": "lake",
+		"shape": "minnow", "pattern": "bands", "season": "frost",
+		"anywhere": true, "time": "night",
+		"palette": {"body": "#4f7f9c", "belly": "#cfe6f2", "fin": "#8fc7e0", "eye": "#e8f6ff"},
+		"features": ["spikes", "streamer"],
+		"weight_kg": [5.0, 16.0], "coin": 720, "catch_rate": 0.05,
+		"desc": "The Fair's legend: a long blue pike that only hunts under the ice at night.",
+	},
 }
 
 static func fish_data(fish_id: String) -> Dictionary:
@@ -581,17 +623,29 @@ static func fish_by_region(region: String, season := "") -> Array[Dictionary]:
 		out.append(f)
 	return out
 
-static func all_ids(season := "") -> Array:
+## Every species in the book, seasonal ones included, year round. The Fish
+## Index and its completion bar read this so the collection never shrinks on
+## Dec 2 and jumps back to 68 on Nov 22 (the Almanac's 204 mastery points
+## already assume all 68). Only the fishing pool is season-gated.
+static func all_ids(_season := "") -> Array:
+	var out: Array = []
+	for fid in FISH.keys():
+		out.append(fid)
+	return out
+
+## Ids that can actually bite right now. Keep this for spawn tables; anything
+## that counts the *collection* wants all_ids().
+static func season_ids(season := "") -> Array:
 	var out: Array = []
 	for fid in FISH.keys():
 		if _season_match(FISH[fid], season):
 			out.append(fid)
 	return out
 
-## Everything the player can currently catch. Seasonal species only count
-## while their season is running, so completion never tanks on Dec 2.
+## Everything the player can currently catch: seasonal species only while
+## their season is running. Fishing pools use this; the Index does not.
 static func available_ids(season := "") -> Array:
-	return all_ids(season)
+	return season_ids(season)
 
 static func _season_match(f: Dictionary, season: String) -> bool:
 	var need := String(f.get("season", ""))

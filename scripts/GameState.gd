@@ -2,6 +2,8 @@ extends Node
 
 const CasinoDBLib := preload("res://scripts/casino_db.gd")
 const HarvestCardsLib := preload("res://scripts/harvest_cards.gd")
+const FrostCardsLib := preload("res://scripts/frost_cards.gd")
+const SeasonLib := preload("res://scripts/season_db.gd")
 const AlmanacLib := preload("res://scripts/almanac_db.gd")
 
 ## Persistent game state: coins, inventory, fish index, gear, quests.
@@ -113,9 +115,37 @@ const HARVEST_PACK_COST := 20
 const HARVEST_TABLE_BONUS := 60
 const HARVEST_TOKEN_DAY_CAP := 120
 var harvest: Dictionary = HARVEST_DEFAULTS.duplicate(true)
-## Dev override wired to the 2222 cheat so the event can be tested off-season.
+
+## --- The Frost Fair (v1.11) ------------------------------------------
+## Same shape as the Feast: a token purse, a 15-card album, an ice shelf
+## that grows with donations and a one-time trophy hull at 15/15.
+const FROST_DEFAULTS := {
+	"tokens": 0,
+	"donated": 0,
+	"stage": 0,
+	"completed": false,
+	"caught_frost": 0,
+	"cards": {},
+	"packs_opened": 0,
+	"pity": 0,
+	"boat_claimed": false,
+	"free_pack_day": "",
+	"stage_rewarded": false,
+	"token_day": "",
+	"tokens_today": 0,
+}
+const FROST_STAGES := [3, 8, 15, 25]
+const FROST_PACK_COST := 20
+const FROST_STAGE_BONUS := 60
+const FROST_TOKEN_DAY_CAP := 120
+var frost: Dictionary = FROST_DEFAULTS.duplicate(true)
+
+## Dev overrides wired to the 2222 cheat so an event can be tested
+## off-season. Session-only: never written to the save.
 var force_harvest := false
-var _season_open_cache := false
+var force_frost := false
+## Event id running at the last palette check ("" between events).
+var _season_open_cache := ""
 var _season_check_timer := 0.0
 
 ## --- Save safety -----------------------------------------------------
@@ -236,6 +266,16 @@ const QUEST_DEFS := [
 	{"id": "grand_tom", "title": "The Grand Tom", "desc": "Catch The Grand Tom by night.",
 		"kind": "catch_species", "target": "grand_tom", "need": 1, "reward": 200,
 		"token_reward": true, "season": "harvest"},
+	# --- Frost Fair seasonal quests (v1.11) ---
+	{"id": "fair_catch", "title": "Ice Fishing", "desc": "Catch 6 Frost Fair fish.",
+		"kind": "season_catch", "target": 6, "need": 6, "reward": 40,
+		"token_reward": true, "season": "frost"},
+	{"id": "fair_donate", "title": "Lay It On The Ice", "desc": "Donate 6 fish to the Frost Fair shelf.",
+		"kind": "season_donate", "target": 6, "need": 6, "reward": 90,
+		"token_reward": true, "season": "frost"},
+	{"id": "frost_pike_hunt", "title": "The Frost Pike", "desc": "Catch the Frost Pike by night.",
+		"kind": "catch_species", "target": "frost_pike", "need": 1, "reward": 200,
+		"token_reward": true, "season": "frost"},
 	# --- Angler's Almanac (v1.10) ---
 	{"id": "a_line_in_water", "title": "A Line in the Water", "desc": "Set a line at any fishing spot.",
 		"kind": "line_set", "target": 1, "need": 1, "reward": 60},
@@ -391,12 +431,12 @@ func grant_everything() -> void:
 	set_lines = {}
 	# a handful of top-value fish in the bucket so selling can be tested
 	var pool := FishDB.FISH.keys()
-	# Force the Harvest Feast on and hand over the completed album AND the
-	# Harvest Queen, so the event boat, trophy tab and seasonal screens can
-	# all be tested immediately instead of after twenty packs.
-	force_harvest = true
-	SeasonTheme.apply("harvest")
-	_season_open_cache = true
+	# Hand over the completed album AND the Harvest Queen, so the event boat and
+	# the trophy tab can be tested immediately instead of after twenty packs.
+	# The cheat deliberately does NOT open a season: forcing the feast used to
+	# re-skin the whole world autumn the moment 2222 was typed (and locked the
+	# Fair and its ice out with it). Use the 1122 / 1219 dev codes to run an
+	# event off-season; like every dev override they never reach the save.
 	harvest = HARVEST_DEFAULTS.duplicate(true)
 	harvest["tokens"] = 999
 	harvest["donated"] = 24
@@ -414,6 +454,10 @@ func grant_everything() -> void:
 		owned_boats.append("boat_harvest")
 	ShopDB.set_owned("boats", "boat_harvest", true)
 	gear["boat"] = "boat_harvest"
+	# The Fair's purse is topped up but its album is left EMPTY on purpose: run
+	# 1219 and the packs, the 15-card album and the automatic Frost Queen can
+	# all be played for real instead of being pre-filled by the cheat.
+	frost["tokens"] = maxi(frost_tokens(), 999)
 	pool.sort_custom(func(a, b: String) -> bool:
 		return int(FishDB.fish_data(String(a)).get("coin", 0)) > int(FishDB.fish_data(b).get("coin", 0)))
 	for i in range(mini(6, pool.size())):
@@ -438,6 +482,11 @@ func grant_everything() -> void:
 ## for the code. Scenes feed digits in and decide which of their own screens
 ## need refreshing; grant_everything() does the actual unlocking.
 const CHEAT_CODE := "2222"
+## Season dev codes, keyed by the day each event opens (Nov 22, Dec 19). They
+## toggle the session-only `force_*` overrides, so an off-season event (and the
+## frozen lake that comes with the Fair) can be looked at without moving the
+## machine clock. The unlock code no longer forces a season on its own.
+const CHEAT_CODES := {"2222": "unlock", "1122": "harvest", "1219": "frost"}
 const CHEAT_WINDOW := 2.5
 ## Where the pre-cheat save is parked (only written by the first cheat, so
 ## real progress survives any number of cheated sessions).
@@ -457,17 +506,44 @@ func backup_save() -> void:
 		f.close()
 
 
-## Feed one typed digit; true when the buffer has just spelled CHEAT_CODE.
-func cheat_digit(digit: int) -> bool:
+## Feed one typed digit; returns the code that just completed ("unlock",
+## "harvest", "frost") or "" when the buffer spells nothing recognised.
+func cheat_digit(digit: int) -> String:
 	cheat_buffer += str(clampi(digit, 0, 9))
 	cheat_timer = CHEAT_WINDOW
 	while cheat_buffer.length() > CHEAT_CODE.length():
 		cheat_buffer = cheat_buffer.substr(1)
-	if cheat_buffer != CHEAT_CODE:
-		return false
+	var hit := String(CHEAT_CODES.get(cheat_buffer, ""))
+	if hit == "":
+		return ""
 	cheat_buffer = ""
 	cheat_timer = 0.0
-	return true
+	return hit
+
+
+## Is `id` running because a dev code forced it (not because the calendar says
+## so)? Used for the "DEV OVERRIDE" copy on the boards and the calendar.
+func season_forced(id: String) -> bool:
+	if id == "harvest":
+		return force_harvest
+	if id == "frost":
+		return force_frost
+	return false
+
+
+## Toggle one event's session-only dev override. Only one override can be live
+## at a time, and switching re-skins the UI palette immediately (the world
+## crossfades on its own - see main.gd _process). Returns "OPEN" / "CLOSED",
+## or "" for an unknown id. Nothing here is ever saved.
+func toggle_season_override(id: String) -> String:
+	if not SeasonLib.has(id):
+		return ""
+	var on := not season_forced(id)
+	force_harvest = on and id == "harvest"
+	force_frost = on and id == "frost"
+	_season_open_cache = active_season()
+	SeasonTheme.apply("default" if _season_open_cache == "" else _season_open_cache)
+	return "OPEN" if on else "CLOSED"
 
 
 func _process(dt: float) -> void:
@@ -681,10 +757,11 @@ func _ready() -> void:
 	_build_fade()
 	_load_game()
 	# Boot the palette for the season the save loaded into. The event check
-	# also runs on a timer, so a mid-session Dec 1 rollover reverts cleanly
-	# and the next screen that opens is rebuilt in the normal palette.
-	_season_open_cache = harvest_season_open()
-	SeasonTheme.apply("harvest" if _season_open_cache else "default")
+	# also runs on a timer, so a mid-session rollover reverts cleanly and the
+	# next screen that opens is rebuilt in the current palette.
+	_season_open_cache = active_season()
+	SeasonTheme.apply(_season_open_cache if SeasonTheme.TABLES.has(_season_open_cache)
+			else "default")
 	_ensure_buses()
 	_setup_audio()
 	apply_display_settings()
@@ -755,7 +832,7 @@ func _save_data() -> Dictionary:
 			"lanterns": ShopDB.owned_ids("lanterns"),
 		},
 		"harvest": harvest,
-		"force_harvest": force_harvest,
+		"frost": frost,
 		"mastery": mastery,
 		"daily": daily,
 		"trotline_tier": trotline_tier,
@@ -902,9 +979,23 @@ func _load_game() -> void:
 		for k in HARVEST_DEFAULTS.keys():
 			if saved_harvest.has(k):
 				harvest[k] = saved_harvest[k]
-	force_harvest = bool(data.get("force_harvest", false))
+	# force_harvest is a session-only dev override. Older saves wrote it to
+	# disk, which used to keep the closed feast running all year, so it is
+	# never restored here.
+	force_harvest = false
 	if typeof(harvest.get("cards", {})) != TYPE_DICTIONARY:
 		harvest["cards"] = {}
+	# Frost Fair state: same merge-over-defaults rule, so a v1.10 save (or a
+	# fresh one) gains an empty winter album without losing anything.
+	frost = FROST_DEFAULTS.duplicate(true)
+	var saved_frost: Variant = data.get("frost", {})
+	if typeof(saved_frost) == TYPE_DICTIONARY:
+		for k in FROST_DEFAULTS.keys():
+			if saved_frost.has(k):
+				frost[k] = saved_frost[k]
+	force_frost = false
+	if typeof(frost.get("cards", {})) != TYPE_DICTIONARY:
+		frost["cards"] = {}
 	# fresh quest metadata + any missing (new) quests, keeping saved progress
 	quests = _merge_quests(data.get("quests", []))
 	_init_index()
@@ -935,6 +1026,18 @@ func _load_game() -> void:
 		harvest["completed"] = true
 		if not bool(harvest.get("boat_claimed", false)):
 			award_harvest_boat()
+	# Same repair for a Fair album that filled without the trophy hull.
+	if frost_owned_count() >= FrostCardsLib.ALL_IDS.size():
+		frost["completed"] = true
+		if not bool(frost.get("boat_claimed", false)):
+			award_frost_boat()
+	# A save written while the feast was forced open keeps that flag on disk;
+	# rewrite it once so the stale key disappears and the next launch is clean.
+	if data.has("force_harvest"):
+		request_save()
+	# Completed seasonal quests can no longer be hidden behind the gate, so
+	# pay out anything that was finished but never turned in before the close.
+	_pay_closed_season_quests()
 	if new_event:
 		request_save()
 
@@ -1030,8 +1133,10 @@ func reset_progress() -> void:
 	event_until = int(Time.get_unix_time_from_system()) + EVENT_SECONDS
 	ShopDB.reset_owned()
 	harvest = HARVEST_DEFAULTS.duplicate(true)
+	frost = FROST_DEFAULTS.duplicate(true)
 	force_harvest = false
-	_season_open_cache = false
+	force_frost = false
+	_season_open_cache = ""
 	SeasonTheme.revert()
 	quests = _merge_quests([])
 	_init_index()
@@ -1064,53 +1169,96 @@ func _merge_quests(saved: Array) -> Array:
 	return out
 
 ## --- Harvest Feast (v1.9) --------------------------------------------
-## Season gate. The window straddles the month change (Nov 22 00:00 to
-## Dec 1 23:59 local), so the test is explicit - never a bare month compare.
+## Season gate. The window lives in SeasonDB (v1.11) so the Feast and the
+## Frost Fair share one date test - the old inline month compare here could
+## not express an event that ends in January.
 func harvest_season_open() -> bool:
 	if force_harvest:
 		return true
 	return _calendar_harvest_open()
 
 func _calendar_harvest_open() -> bool:
-	var d := Time.get_date_dict_from_system()
-	var m := int(d.get("month", 1))
-	var day := int(d.get("day", 1))
-	return (m == 11 and day >= 22) or (m == 12 and day == 1)
+	return SeasonLib.open("harvest")
+
+## --- The Frost Fair (v1.11) ------------------------------------------
+func frost_season_open() -> bool:
+	if force_frost:
+		return true
+	return SeasonLib.open("frost")
+
+## Is `season` ("harvest" / "frost") running right now? One call site shape
+## for anything that has to ask about "the event fish", instead of an
+## if-chain per event.
+func season_open(season: String) -> bool:
+	match season:
+		"harvest": return harvest_season_open()
+		"frost": return frost_season_open()
+		_: return true
+
+## The event running now, or "" between events.
+func active_season() -> String:
+	if force_harvest:
+		return "harvest"
+	if force_frost:
+		return "frost"
+	return SeasonLib.active_id()
+
+## The album the running event fills ("" between events).
+func active_album() -> String:
+	return String(SeasonLib.event(active_season()).get("album", ""))
+
+## Year of the feast the current album belongs to: the one running now, or
+## the one that just ended (the trophy plaque reads "AUTUMN <year>").
+func harvest_year() -> int:
+	return SeasonLib.edition_year("harvest")
+
+## Year the feast opens next. While it runs this is the current year, so the
+## closed-state copy always points at a real upcoming date instead of a date
+## that already went by.
+func harvest_next_year() -> int:
+	var s := SeasonLib.next_start("harvest")
+	return int(s.get("year", Time.get_date_dict_from_system().get("year", 1970)))
+
+## "NOV 22, 2027" - the closed-season copy, with the year so a December
+## player does not read "RETURNS NOV 22" as nine days away.
+func harvest_returns_text() -> String:
+	return SeasonLib.start_text_dated("harvest")
+
+func frost_year() -> int:
+	return SeasonLib.edition_year("frost")
+
+func frost_returns_text() -> String:
+	return SeasonLib.start_text_dated("frost")
 
 ## Check the clock a couple of times a second, so a mid-session close
 ## reverts the palette and locks the pack buttons on the next screen open.
+## The cache holds the *event id* now, not a bool, so a Dec 1 -> Dec 19
+## handover re-skins the world without an intermediate visit to default.
 func _tick_season(dt: float) -> void:
 	_season_check_timer -= dt
 	if _season_check_timer > 0.0:
 		return
 	_season_check_timer = 2.0
-	var open := harvest_season_open()
+	var open := active_season()
 	if open == _season_open_cache:
 		return
 	_season_open_cache = open
-	SeasonTheme.apply("harvest" if open else "default")
+	SeasonTheme.apply(open if SeasonTheme.TABLES.has(open) else "default")
 
-## Seconds until Dec 1 23:59:59 local. Built from the calendar date and the
-## time of day so it never depends on the local UTC offset.
+## Seconds until the feast's last minute (Dec 1 23:59:59 local), from SeasonLib.
 func harvest_seconds_left() -> int:
 	if not harvest_season_open():
 		return 0
 	if force_harvest and not _calendar_harvest_open():
 		return 10 * 86400
-	var d := Time.get_date_dict_from_system()
-	var m := int(d.get("month", 1))
-	var day := int(d.get("day", 1))
-	var t := Time.get_time_dict_from_system()
-	var left_today := 86399 - (int(t.get("hour", 0)) * 3600 + int(t.get("minute", 0)) * 60
-			+ int(t.get("second", 0)))
-	if m == 12:
-		return maxi(0, left_today)
-	return left_today + (30 - day + 1) * 86400
+	return SeasonLib.seconds_left("harvest")
 
 func harvest_days_left() -> int:
 	if not harvest_season_open():
 		return 0
-	return int(ceil(float(harvest_seconds_left()) / 86400.0))
+	if force_harvest and not _calendar_harvest_open():
+		return 10
+	return SeasonLib.days_left("harvest")
 
 func harvest_final_days() -> bool:
 	return harvest_season_open() and harvest_days_left() <= 3
@@ -1118,9 +1266,8 @@ func harvest_final_days() -> bool:
 ## "CARDS CLOSE IN 6d" / "CARDS CLOSE TONIGHT" / closed copy.
 func harvest_deadline_text() -> String:
 	if not harvest_season_open():
-		return "PACKS CLOSED UNTIL NOV 22"
-	var d := Time.get_date_dict_from_system()
-	if _calendar_harvest_open() and int(d.get("month", 1)) == 12:
+		return "PACKS CLOSED UNTIL %s" % harvest_returns_text()
+	if harvest_days_left() <= 1:
 		return "CARDS CLOSE TONIGHT"
 	return "CARDS CLOSE IN %dd" % harvest_days_left()
 
@@ -1131,6 +1278,266 @@ func harvest_time_text() -> String:
 	if left < 86400:
 		return "%d:%02d:%02d" % [left / 3600, (left / 60) % 60, left % 60]
 	return "%dd %02dh" % [left / 86400, (left % 86400) / 3600]
+
+## --- Frost Fair economy (v1.11) --------------------------------------
+## Mirrors the feast's token/album loops. Kept as its own state dict (rather
+## than a shared "event" bag) so the two albums can be held at once: a player
+## who finished the Feast in November keeps that trophy while the Fair runs.
+func frost_tokens() -> int:
+	return int(frost.get("tokens", 0))
+
+func frost_spend_tokens(amount: int) -> bool:
+	if amount <= 0:
+		return true
+	if frost_tokens() < amount:
+		return false
+	frost["tokens"] = frost_tokens() - amount
+	if AUTO_SAVE:
+		request_save()
+	return true
+
+func add_frost_tokens(amount: int, bypass_cap := false) -> int:
+	if amount <= 0:
+		return 0
+	var today := Time.get_date_string_from_system()
+	if String(frost.get("token_day", "")) != today:
+		frost["token_day"] = today
+		frost["tokens_today"] = 0
+	var granted := amount
+	if not bypass_cap:
+		var used := int(frost.get("tokens_today", 0))
+		granted = clampi(amount, 0, maxi(0, FROST_TOKEN_DAY_CAP - used))
+		frost["tokens_today"] = used + granted
+	if granted <= 0:
+		return 0
+	frost["tokens"] = frost_tokens() + granted
+	play_sound("bell")
+	if AUTO_SAVE:
+		request_save()
+	return granted
+
+func frost_owned_count() -> int:
+	var n := 0
+	var cards: Dictionary = frost.get("cards", {})
+	for id in cards.keys():
+		if int(cards[id]) > 0:
+			n += 1
+	return n
+
+func frost_has_card(id: String) -> bool:
+	return int((frost.get("cards", {}) as Dictionary).get(id, 0)) > 0
+
+func frost_spares_count() -> int:
+	var n := 0
+	var cards: Dictionary = frost.get("cards", {})
+	for id in cards.keys():
+		n += maxi(0, int(cards[id]) - 1)
+	return n
+
+func frost_cards_left() -> int:
+	return maxi(0, FrostCardsLib.ALL_IDS.size() - frost_owned_count())
+
+## The ice is the Fair's donation drive: each fish laid on the ice shelf
+## pays tokens and grows the fairground's lantern row.
+func frost_stage() -> int:
+	var d := int(frost.get("donated", 0))
+	var stage := 0
+	for i in range(FROST_STAGES.size()):
+		if d >= int(FROST_STAGES[i]):
+			stage = i + 1
+	frost["stage"] = clampi(stage, 0, FROST_STAGES.size())
+	return int(frost["stage"])
+
+func frost_next_stage_donation() -> int:
+	var stage := frost_stage()
+	if stage >= FROST_STAGES.size():
+		return -1
+	return int(FROST_STAGES[stage])
+
+func frost_donation_tokens(fish_id: String, weight: float) -> int:
+	var value := coin_value(fish_id, weight)
+	var tok := clampi(int(round(float(value) * 0.12)), 2, 18)
+	if String(FishDB.fish_data(fish_id).get("season", "")) == "frost":
+		tok = int(round(float(tok) * 1.5))
+	return maxi(1, tok)
+
+func donate_to_frost(inv_index: int) -> Dictionary:
+	var out := {"ok": false, "tokens": 0, "stage": 0, "bonus_pack": false,
+			"stage_bonus": 0, "reason": ""}
+	if not frost_season_open():
+		out["reason"] = "closed"
+		return out
+	if inv_index < 0 or inv_index >= inventory.size():
+		out["reason"] = "empty"
+		return out
+	var item: Dictionary = inventory[inv_index]
+	var fid := String(item.get("fish_id", ""))
+	var tok := frost_donation_tokens(fid, float(item.get("weight", 0.0)))
+	inventory.remove_at(inv_index)
+	frost["donated"] = int(frost.get("donated", 0)) + 1
+	var granted := add_frost_tokens(tok, true)
+	var new_stage := frost_stage()
+	out["tokens"] = granted
+	out["stage"] = new_stage
+	out["ok"] = true
+	if new_stage >= FROST_STAGES.size() and not bool(frost.get("stage_rewarded", false)):
+		frost["stage_rewarded"] = true
+		out["bonus_pack"] = true
+		out["stage_bonus"] = add_frost_tokens(FROST_STAGE_BONUS, true)
+	_check_quests("frost_donate", "", {"coins": tok})
+	play_sound("bell")
+	if AUTO_SAVE:
+		save_game()
+	return out
+
+func frost_deadline_text() -> String:
+	return SeasonLib.deadline_text("frost")
+
+func frost_final_days() -> bool:
+	return frost_season_open() and SeasonLib.final_days("frost")
+
+func frost_days_left() -> int:
+	return SeasonLib.days_left("frost")
+
+func frost_free_pack_available() -> bool:
+	return frost_season_open() and String(frost.get("free_pack_day", "")) \
+			!= Time.get_date_string_from_system()
+
+func frost_claim_free_pack() -> Dictionary:
+	if not frost_free_pack_available():
+		return {"error": "daily_used", "cards": []}
+	frost["free_pack_day"] = Time.get_date_string_from_system()
+	return frost_open_pack(0)
+
+func frost_buy_pack() -> Dictionary:
+	return frost_open_pack(FROST_PACK_COST)
+
+## Roll 3 album cards for the Fair. Same "cards are granted immediately"
+## rule as the Feast, so nothing can be stranded when the ice melts.
+func frost_open_pack(cost := FROST_PACK_COST) -> Dictionary:
+	var out := {"error": "", "cards": [], "new_ids": [], "refund": 0, "new_count": 0,
+		"completed": false, "awarded": false}
+	if not frost_season_open():
+		out["error"] = "closed"
+		return out
+	if cost > 0 and not frost_spend_tokens(cost):
+		out["error"] = "tokens"
+		return out
+	var had_boat := bool(frost.get("boat_claimed", false))
+	var fresh: Array = FrostCardsLib.new_ids(frost.get("cards", {}))
+	var picks: Array = []
+	var picked := {}
+	for slot in range(3):
+		var cid := ""
+		if slot == 0 and not fresh.is_empty():
+			cid = String(fresh[randi() % fresh.size()])
+		else:
+			cid = _roll_frost_card(picked)
+		if cid == "":
+			cid = _roll_frost_card(picked)
+		if cid == "":
+			break
+		picks.append(cid)
+		picked[cid] = true
+		fresh.erase(cid)
+	frost["packs_opened"] = int(frost.get("packs_opened", 0)) + 1
+	var had_new := false
+	for cid in picks:
+		var info := frost_grant_card(String(cid))
+		if bool(info.get("new", false)):
+			had_new = true
+			out["new_count"] = int(out["new_count"]) + 1
+			out["new_ids"].append(String(cid))
+		out["refund"] = int(out["refund"]) + int(info.get("refund", 0))
+		out["cards"].append(FrostCardsLib.card(String(cid)))
+	# Same hard pity as the Feast: six new-card-less packs cannot happen
+	# while a fresh card is left.
+	var pity := 0 if had_new else int(frost.get("pity", 0)) + 1
+	if pity >= 6 and not FrostCardsLib.new_ids(frost.get("cards", {})).is_empty():
+		pity = 0
+	frost["pity"] = pity
+	out["completed"] = bool(frost.get("completed", false))
+	out["awarded"] = (not had_boat) and bool(frost.get("boat_claimed", false))
+	if AUTO_SAVE:
+		save_game()
+	return out
+
+func _roll_frost_card(excluded: Dictionary) -> String:
+	var roll := randf() * 100.0
+	var rarity := "Common"
+	if roll < 0.6:
+		rarity = "Legendary"
+	elif roll < 4.1:
+		rarity = "Epic"
+	elif roll < 17.1:
+		rarity = "Rare"
+	elif roll < 45.1:
+		rarity = "Uncommon"
+	var candidates: Array = []
+	for id in FrostCardsLib.ids_of_rarity(rarity):
+		if not excluded.has(String(id)):
+			candidates.append(String(id))
+	if candidates.is_empty():
+		for id in FrostCardsLib.ALL_IDS:
+			if not excluded.has(String(id)):
+				candidates.append(String(id))
+	if candidates.is_empty():
+		return ""
+	return String(candidates[randi() % candidates.size()])
+
+func frost_grant_card(id: String) -> Dictionary:
+	var out := {"id": id, "new": false, "refund": 0}
+	if not FrostCardsLib.CARDS.has(id):
+		return out
+	var cards: Dictionary = frost.get("cards", {})
+	var count := int(cards.get(id, 0))
+	if count > 0:
+		cards[id] = count + 1
+		frost["cards"] = cards
+		frost["tokens"] = frost_tokens() + 5
+		out["refund"] = 5
+		play_sound("coin")
+	else:
+		cards[id] = 1
+		frost["cards"] = cards
+		out["new"] = true
+		play_sound("bell")
+	if frost_owned_count() >= FrostCardsLib.ALL_IDS.size():
+		frost["completed"] = true
+		if award_frost_boat():
+			out["awarded"] = true
+	if AUTO_SAVE:
+		request_save()
+	return out
+
+## The Frost Queen, granted once at a full album. Saved as a normal owned
+## hull, so an unknown id in an old save degrades to the raft like any other.
+func award_frost_boat() -> bool:
+	if bool(frost.get("boat_claimed", false)):
+		return false
+	frost["boat_claimed"] = true
+	if not owned_boats.has("boat_frost"):
+		owned_boats.append("boat_frost")
+	gear["boat"] = "boat_frost"
+	ShopDB.set_owned("boats", "boat_frost", true)
+	play_sound("fanfare")
+	harvest_boat_awarded.emit()
+	if AUTO_SAVE:
+		save_game()
+	return true
+
+## Count Fair catches and hand over the Frost Pike card on its legendary.
+func frost_on_catch(fish_id: String) -> void:
+	if not frost_season_open():
+		return
+	var f := FishDB.fish_data(fish_id)
+	if String(f.get("season", "")) != "frost":
+		return
+	frost["caught_frost"] = int(frost.get("caught_frost", 0)) + 1
+	if fish_id == "frost_pike":
+		frost_grant_card("frost_pike")
+	if AUTO_SAVE:
+		request_save()
 
 func harvest_tokens() -> int:
 	return int(harvest.get("tokens", 0))
@@ -1406,15 +1813,43 @@ func harvest_on_catch(fish_id: String) -> void:
 	if AUTO_SAVE:
 		request_save()
 
-## Quests tagged season "harvest" only appear while the event is running.
+## Quests tagged with a season only show their progress while that season
+## runs. Once it closes a finished quest stays listed (so it can still be
+## turned in) and an unfinished one drops out of the board.
 func visible_quests() -> Array:
-	if harvest_season_open():
-		return quests
 	var out: Array = []
 	for q in quests:
-		if String(q.get("season", "")) != "harvest":
+		var season := String(q.get("season", ""))
+		if season == "" or season_open(season):
+			out.append(q)
+		elif bool(q.get("done", false)) and not bool(q.get("claimed", false)):
 			out.append(q)
 	return out
+
+func _quest_season_open(q: Dictionary) -> bool:
+	var season := String(q.get("season", ""))
+	return season == "" or season_open(season)
+
+## Yesterday's lot: a completed seasonal quest always pays out, even after
+## the event closed, so a late turn-in can never be lost. Token rewards pay
+## into the purse of the quest's own event.
+func _pay_closed_season_quests() -> void:
+	for q in quests:
+		var season := String(q.get("season", ""))
+		if season == "" or season_open(season):
+			continue
+		if bool(q.get("done", false)) and not bool(q.get("claimed", false)):
+			q["claimed"] = true
+			var reward := quest_reward(q)
+			if bool(q.get("token_reward", false)):
+				if season == "frost":
+					# Quest payouts are not daily earnings: bypass the ice
+					# cap or a 200-token Pike bounty would silently shrink.
+					add_frost_tokens(reward, true)
+				else:
+					add_tokens(reward)
+			else:
+				add_coins(reward)
 
 ## --- 2x coin event ---------------------------------------------------
 func event_active() -> bool:
@@ -1510,6 +1945,7 @@ func record_catch(fish_id: String, weight: float, region: String, night := false
 	index[fish_id] = entry
 	_check_mastery(fish_id)
 	harvest_on_catch(fish_id)
+	frost_on_catch(fish_id)
 	inventory.append({"fish_id": fish_id, "weight": weight, "region": region,
 		"caught_at": Time.get_ticks_msec(), "perfect": perfect})
 	total_caught += 1
@@ -1568,16 +2004,21 @@ func _daily_pick(salt: int, count: int) -> int:
 		return 0
 	return absi(hash("%d-%d" % [_today_key(), salt])) % count
 
-## One species per real day pays double at the market.
+## One species per real day pays double at the market. Only species that can
+## actually bite count, so a closed feast never pins the daily on a Harvest
+## fish nobody can catch until November.
 func daily_fish_id() -> String:
-	var ids := FishDB.all_ids()
+	var ids := _catchable_ids()
 	if ids.is_empty():
 		return ""
 	return String(ids[_daily_pick(3, ids.size())])
 
+func _catchable_ids() -> Array:
+	return FishDB.available_ids(active_season())
+
 ## Two species are in demand each day and pay +30%.
 func daily_hot_ids() -> Array:
-	var ids := FishDB.all_ids()
+	var ids := _catchable_ids()
 	if ids.size() < 2:
 		return ids
 	var a := _daily_pick(11, ids.size())
@@ -1743,14 +2184,18 @@ func claim_quest(qid: String) -> int:
 	for q in quests:
 		if String(q.get("id", "")) != qid:
 			continue
-		if String(q.get("season", "")) == "harvest" and not harvest_season_open():
+		if not _quest_season_open(q):
 			return 0
 		if not bool(q.get("done", false)) or bool(q.get("claimed", false)):
 			return 0
 		q["claimed"] = true
 		var reward := quest_reward(q)
 		if bool(q.get("token_reward", false)):
-			add_tokens(reward)
+			# Pay into the quest's own purse (see _pay_closed_season_quests).
+			if String(q.get("season", "")) == "frost":
+				add_frost_tokens(reward, true)
+			else:
+				add_tokens(reward)
 		else:
 			add_coins(reward)
 		save_game()
@@ -1784,7 +2229,7 @@ func bucket_capacity() -> int:
 	return maxi(1, int(ShopDB.item("buckets", id).get("capacity", 12)))
 
 func region_percent(region: String) -> float:
-	var season := "harvest" if harvest_season_open() else ""
+	var season := active_season()
 	var fishes := FishDB.fish_by_region(region, season)
 	if fishes.size() == 0:
 		return 0.0
@@ -1797,8 +2242,10 @@ func region_percent(region: String) -> float:
 	return float(caught) / float(fishes.size())
 
 func completion_percent() -> float:
-	var season := "harvest" if harvest_season_open() else ""
-	var all_ids := FishDB.all_ids(season)
+	# Season-agnostic on purpose: the collection is 68 species year round
+	# (see FishDB.all_ids), so counting 63 off-season would make Stats /
+	# Index read "0 / 63" while the Almanac says 68.
+	var all_ids := FishDB.all_ids("")
 	if all_ids.size() == 0:
 		return 0.0
 	var caught := 0
@@ -1909,7 +2356,7 @@ func update_bait(_dt: float) -> void:
 ## scale with how many species live in that region (new fish included).
 func quest_need(q: Dictionary) -> int:
 	if String(q.get("kind", "")) == "region_complete":
-		var season := "harvest" if harvest_season_open() else ""
+		var season := active_season()
 		return maxi(1, FishDB.fish_by_region(String(q.get("target", "")), season).size())
 	return maxi(1, int(q.get("need", 1)))
 
@@ -2053,6 +2500,24 @@ func daily_claimed(id: String) -> bool:
 	return claimed.has(id)
 
 
+func _daily_scaled(base: int, streak: int) -> int:
+	var mult := 1.0 + AlmanacLib.DAILY_STREAK_STEP * float(mini(streak, AlmanacLib.DAILY_STREAK_CAP))
+	return int(round(float(base) * mult * money_mult()))
+
+
+## What claiming this daily pays right now, streak and 2X event included.
+## Used by claim_daily and by the Quest Board / Almanac previews so the
+## board never advertises a number the wallet does not pay.
+func daily_reward_preview(id: String) -> int:
+	var base := int(AlmanacLib.daily_def(id).get("reward", 0))
+	return _daily_scaled(base, int(daily.get("streak", 0)))
+
+
+## The all-three bonus: preview as it pays when this claim finishes the set.
+func daily_bonus_preview() -> int:
+	return _daily_scaled(AlmanacLib.DAILY_BONUS, int(daily.get("streak", 0)))
+
+
 func daily_claimable_count() -> int:
 	ensure_daily()
 	var n := 0
@@ -2079,13 +2544,13 @@ func claim_daily(challenge_id: String) -> int:
 	if def.is_empty() or daily_progress(challenge_id) < daily_need(challenge_id):
 		return 0
 	var streak := int(board.get("streak", 0))
-	var reward := float(def.get("reward", 0))
-	var gain := int(round(reward * (1.0 + AlmanacLib.DAILY_STREAK_STEP
-			* float(mini(streak, AlmanacLib.DAILY_STREAK_CAP))) * money_mult()))
+	var gain := daily_reward_preview(challenge_id)
 	claimed.append(challenge_id)
 	board["claimed"] = claimed
 	if claimed.size() >= ids.size():
-		gain += AlmanacLib.DAILY_BONUS
+		# The completion bonus is advertised as coins, so it doubles with the
+		# event and the streak like every other coin daily.
+		gain += _daily_scaled(AlmanacLib.DAILY_BONUS, streak)
 		var today := day_index()
 		if int(board.get("last_complete_day", 0)) == today - 1:
 			board["streak"] = streak + 1
@@ -2217,7 +2682,7 @@ func place_line(spot: String) -> String:
 
 
 func _line_pool(spot: String, weather: String, night: bool) -> Array:
-	var season := "harvest" if harvest_season_open() else ""
+	var season := active_season()
 	var raw := FishDB.fish_pool(spot, weather, night, season)
 	var out: Array = []
 	for f in raw:
@@ -2304,7 +2769,7 @@ func _check_quests(kind: String, fish_id: String, data: Dictionary = {}) -> void
 			"region_complete":
 				if kind == "catch":
 					var r := String(q.get("target", ""))
-					var season := "harvest" if harvest_season_open() else ""
+					var season := active_season()
 					q["progress"] = int(region_percent(r) * float(FishDB.fish_by_region(r, season).size()))
 			"unique_species":
 				if kind == "catch":
@@ -2344,6 +2809,21 @@ func _check_quests(kind: String, fish_id: String, data: Dictionary = {}) -> void
 					q["progress"] = int(q.get("progress", 0)) + 1
 			"harvest_donate":
 				if kind == "donate":
+					q["progress"] = int(q.get("progress", 0)) + 1
+			# v1.11: one catch/donate kind for any event, keyed off the
+			# quest's own `season` tag, so a third event needs no new case.
+			"season_catch":
+				if kind == "catch" and String(FishDB.fish_data(fish_id).get("season", "")) \
+						== String(q.get("season", "")):
+					q["progress"] = int(q.get("progress", 0)) + 1
+			"season_donate":
+				# A donation only counts for the event that received it: a
+				# Fair quest must not advance off the Feast table (both live
+				# in the same `quests` array once a season is open).
+				var qs := String(q.get("season", ""))
+				var matches := (qs == "frost" and kind == "frost_donate") \
+						or (qs == "harvest" and (kind == "donate" or kind == "harvest_donate"))
+				if matches:
 					q["progress"] = int(q.get("progress", 0)) + 1
 			"casino_win":
 				if kind == "casino" and bool(data.get("win", false)):

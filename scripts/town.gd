@@ -203,8 +203,9 @@ func _touch_tap(id: String) -> bool:
 	return touch != null and touch.consume_tap(id)
 
 
-## Type 2222 in town to unlock the whole game (see GameState.grant_everything).
-## Any open shop panel is closed so it rebuilds with the new coins and stock.
+## Type 2222 in town to unlock the whole game (see GameState.grant_everything),
+## or 1122 / 1219 to toggle the Feast / Fair dev override. Any open shop panel
+## is closed so it rebuilds with the new coins and stock.
 func _track_cheat_digits() -> void:
 	for code in [KEY_0, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9]:
 		var now := Input.is_physical_key_pressed(code)
@@ -212,12 +213,22 @@ func _track_cheat_digits() -> void:
 		digit_prev[code] = now
 		if not now or was:
 			continue
-		if not GameState.cheat_digit(code - KEY_0):
+		var hit := GameState.cheat_digit(code - KEY_0)
+		if hit == "":
 			continue
-		GameState.grant_everything()
+		if hit == "unlock":
+			GameState.grant_everything()
+			close_panel()
+			GameState.play_sound("rare")
+			toast("CHEAT ACCEPTED - EVERYTHING UNLOCKED")
+			continue
+		var label := GameState.toggle_season_override(hit)
+		if label == "":
+			continue
 		close_panel()
 		GameState.play_sound("rare")
-		toast("CHEAT ACCEPTED - EVERYTHING UNLOCKED")
+		var name_txt := "HARVEST FEAST" if hit == "harvest" else "FROST FAIR"
+		toast("DEV OVERRIDE - %s %s (SESSION ONLY)" % [name_txt, label])
 
 
 func open_panel(panel: Control) -> void:

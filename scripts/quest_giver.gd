@@ -59,7 +59,10 @@ func interact() -> void:
 		prog_l.position = Vector2(12.0, 41.0)
 		var reward_txt := "REWARD %d" % GameState.quest_reward(q)
 		if bool(q.get("token_reward", false)):
+			# the feast is closed: tokens can still be banked, but say so
 			reward_txt = "REWARD %d TOKENS" % GameState.quest_reward(q)
+			if not GameState.harvest_season_open():
+				reward_txt += " (FEAST CLOSED)"
 		var reward_l := UILib.label(row, reward_txt, 13, UILib.GOLD, true)
 		reward_l.position = Vector2(300.0, 8.0)
 		var state_l := UILib.label(row, "CLAIMED" if claimed else ("READY!" if done else "ACTIVE"), 12,
@@ -77,7 +80,8 @@ func _add_daily_section(body: VBoxContainer) -> void:
 	var header := TownUI.row(body, 30.0)
 	var hl := UILib.label(header, "DAILY CHALLENGES", 16, GameTheme.GOLD, true)
 	hl.position = Vector2(12.0, 3.0)
-	var sl := UILib.label(header, "STREAK %d DAYS" % int(GameState.daily.get("streak", 0)), 12,
+	var sl := UILib.label(header, "STREAK %d DAYS - ALL THREE +%d" % [
+			int(GameState.daily.get("streak", 0)), GameState.daily_bonus_preview()], 12,
 			GameTheme.WHEAT)
 	sl.position = Vector2(300.0, 7.0)
 	var ids: Array = GameState.daily.get("ids", [])
@@ -96,7 +100,7 @@ func _add_daily_section(body: VBoxContainer) -> void:
 		var prog_l := UILib.label(row, status, 12,
 				GameTheme.LEAF if ready else GameTheme.WHEAT)
 		prog_l.position = Vector2(12.0, 25.0)
-		var reward_l := UILib.label(row, "REWARD %d" % int(def.get("reward", 0)), 13,
+		var reward_l := UILib.label(row, "REWARD %d" % GameState.daily_reward_preview(id), 13,
 				GameTheme.GOLD, true)
 		reward_l.position = Vector2(300.0, 8.0)
 		if ready:

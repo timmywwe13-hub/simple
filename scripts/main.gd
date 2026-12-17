@@ -2,6 +2,7 @@ extends Node2D
 
 const PixFont := preload("res://scripts/pixel_font.gd")
 const ChangelogLib := preload("res://scripts/changelog.gd")
+const SeasonLib := preload("res://scripts/season_db.gd")
 const TouchControls := preload("res://scripts/touch_controls.gd")
 const RegionArt := preload("res://scripts/region_art.gd")
 const AlmanacLib := preload("res://scripts/almanac_db.gd")
@@ -188,6 +189,9 @@ var walk_ratio := 0.0
 var fisher_facing := 1.0
 var last_step := 0
 var dust: Array[Dictionary] = []
+## True while the fisher is standing out on the frozen sheet (drives the
+## one-time "the ice holds" notice and the footfall puffs).
+var on_ice := false
 var ambient_fish: Array[Dictionary] = []
 var key_prev := {}
 var hover_button := -1
@@ -308,7 +312,53 @@ func _ready() -> void:
 ## Start from this region's palette (no crossfade on boot) and remember
 ## the horizon ratio the rest of the layout math depends on.
 func _season_id() -> String:
-	return "harvest" if GameState.harvest_season_open() else ""
+	return GameState.active_season()
+
+
+## --- Frozen water (v1.11.1) -------------------------------------------
+## The Frost Fair locks up the three freshwater bank spots: the water reads as
+## a blue ice sheet, the fisher can walk out on it, and the line drops through
+## a hole chopped at the bobber. The Deep Sea, the open-water route and Coconut
+## Isle stay liquid, so the boat trip to the isle is never blocked by the event
+## and the frozen spots are never a dead end (B explains where the boat is).
+func _world_frozen() -> bool:
+	return _season_id() == "frost" and not open_water and not is_island
+
+
+func _ice_here() -> bool:
+	return _world_frozen() and (region == "pond" or region == "river" or region == "lake")
+
+
+## Top face of the sheet. 3 px ABOVE the waterline, so stepping east off the
+## bank (bank_top is waterline - 10) reads as one short step down onto the ice.
+func _ice_y() -> float:
+	return water_line - 3.0
+
+
+## Where the feet actually are: the bank until the fisher passes its edge,
+## then the ice. Blended over a few pixels so getting on/off is a step, not a
+## teleport, and the rod tip / shadow / line all follow the same number.
+func _stand_y() -> float:
+	if in_boat or not _ice_here():
+		return bank_top
+	var edge := bank_w - 26.0
+	if fisher_x <= edge:
+		return bank_top
+	return lerp(bank_top, _ice_y(), clampf((fisher_x - edge) / 46.0, 0.0, 1.0))
+
+
+## How far east a fisher on foot may go: the end of the bank, or the far edge of
+## the sheet (still leaving a castable strip of holes on screen).
+func _walk_max_x() -> float:
+	return view_size.x - 150.0 if _ice_here() else bank_w - 40.0
+
+
+## Spot copy: while the Fair runs the bank spots are ice, so the arrival banner,
+## the spot-change message and the strip all say so instead of "green water".
+func _spot_tagline(key: String) -> String:
+	if _world_frozen() and (key == "pond" or key == "river" or key == "lake"):
+		return "FROZEN SOLID - WALK EAST ONTO THE ICE"
+	return RegionArt.tagline(key)
 
 
 func _init_art() -> void:
@@ -331,7 +381,7 @@ func _set_region(key: String) -> void:
 	art_t = 0.0
 	water_wipe = 1.0
 	arrival_name = String(art_target.get("name", key.to_upper()))
-	arrival_sub = String(art_target.get("tagline", ""))
+	arrival_sub = _spot_tagline(key)
 	arrival_glyph = String(art_target.get("glyph", "pond"))
 	arrival_t = 4.5
 	_build_ambient_fish()
@@ -357,8 +407,8 @@ func _relayout_water() -> void:
 	water_line = floor(view_size.y * art_waterline)
 	bank_w = view_size.x * 0.42
 	bank_top = water_line - 10.0
-	fisher_x = clampf(fisher_x, 30.0, bank_w - 40.0)
-	rod_tip = Vector2(fisher_x + 74.0, floor(bank_top - 78.0))
+	fisher_x = clampf(fisher_x, 30.0, _walk_max_x())
+	rod_tip = Vector2(fisher_x + 74.0, floor(_stand_y() - 78.0))
 	if tunnel:
 		tunnel.position = Vector2(30.0, bank_top + 1.5)
 	_build_ambient_fish()
@@ -458,8 +508,10 @@ const TOUCH_KEY_TAPS := {KEY_R: "rod", KEY_B: "boat", KEY_I: "index", KEY_G: "ax
 		KEY_P: "line", KEY_1: "spot1", KEY_2: "spot2", KEY_3: "spot3", KEY_4: "spot4"}
 
 ## Testing cheat: typing 2222 on the number-row keys unlocks the whole game
-## (see GameState.grant_everything). The digits double as the spot keys, so
-## the spot that was open when the code started is restored afterwards.
+## (see GameState.grant_everything). 1122 / 1219 toggle the Feast / Fair dev
+## overrides so an off-season event - and the frozen lake - can be looked at
+## without waiting for the calendar. The digits double as the spot keys, so the
+## spot that was open when the code started is restored afterwards.
 var cheat_region := "pond"
 var cheat_fired := false
 
@@ -486,28 +538,60 @@ func _track_cheat_code() -> void:
 		# first digit of the code: remember the spot to come back to
 		if GameState.cheat_buffer == "":
 			cheat_region = region
-		if GameState.cheat_digit(code - KEY_0):
-			_run_cheat()
+		var hit := GameState.cheat_digit(code - KEY_0)
+		if hit != "":
+			_run_cheat(hit)
 
 
-func _run_cheat() -> void:
-	GameState.grant_everything()
+func _run_cheat(code := "unlock") -> void:
 	cheat_fired = true
 	# the code is typed on the spot keys - put the spot back where it was
 	if not is_island and not open_water:
 		_set_region(cheat_region)
 		_build_ambient_fish()
 		_setup_palms()
-	if state == STATE_SHOP:
-		_refresh_shop()
-	elif state == STATE_INDEX:
+	if code == "unlock":
+		GameState.grant_everything()
+		if state == STATE_SHOP:
+			_refresh_shop()
+		elif state == STATE_INDEX:
+			_refresh_index()
+		elif state == STATE_STATS:
+			_refresh_stats()
+		fx_flash(1.0)
+		GameState.play_sound("rare")
+		msg("CHEAT ACCEPTED - EVERYTHING UNLOCKED")
+		print("CHEAT ACCEPTED - everything unlocked")
+		return
+	# a season dev code: freeze / melt this spot without touching the calendar
+	var label := GameState.toggle_season_override(code)
+	if label == "":
+		return
+	# the art crossfade is driven by _season_id() in _process; the fisher can
+	# only be out on a sheet that is about to melt, and the boat can only be on
+	# water that is about to freeze, so put them back on the bank either way.
+	arrival_sub = _spot_tagline(region)
+	on_ice = false
+	if in_boat and _ice_here():
+		in_boat = false
+		fisher_x = clampf(boat_pos.x - 74.0, 30.0, bank_w - 40.0)
+	else:
+		fisher_x = clampf(fisher_x, 30.0, _walk_max_x())
+	if state == STATE_CAST or state == STATE_BITE or state == STATE_REEL:
+		state = STATE_WORLD
+		hooked = false
+		reel_active = false
+		catch_fish_id = ""
+		bobber_pos = rod_tip
+		cast_travel = 0.0
+	_build_ambient_fish()
+	if state == STATE_INDEX:
 		_refresh_index()
-	elif state == STATE_STATS:
-		_refresh_stats()
-	fx_flash(1.0)
+	fx_flash(0.8)
 	GameState.play_sound("rare")
-	msg("CHEAT ACCEPTED - EVERYTHING UNLOCKED")
-	print("CHEAT ACCEPTED - everything unlocked")
+	var name_txt := "THE HARVEST FEAST" if code == "harvest" else "THE FROST FAIR"
+	msg("DEV OVERRIDE - %s %s (SESSION ONLY, NOT SAVED)" % [name_txt, label])
+	print("DEV OVERRIDE - ", name_txt, " ", label)
 
 
 func _process(dt: float) -> void:
@@ -521,6 +605,11 @@ func _process(dt: float) -> void:
 		art_t = 0.0
 		water_wipe = 1.0
 		_build_ambient_fish()
+		# the sheet is gone (or arrived): the feet come back to the bank and the
+		# "the ice holds" notice is allowed to fire again
+		on_ice = false
+		fisher_x = clampf(fisher_x, 30.0, _walk_max_x())
+		arrival_sub = _spot_tagline(region)
 	_update_art(dt)
 	mouse_pos = get_viewport().get_mouse_position()
 	if _key_edge(KEY_F11):
@@ -548,8 +637,16 @@ func _process(dt: float) -> void:
 		return
 
 	if state == STATE_HARVEST:
-		# The Harvest board is a Control overlay with its own input and
-		# close handling; the world underneath just keeps breathing.
+		# The season board is a Control overlay with its own input and close
+		# handling; the world underneath just keeps breathing. ESC is
+		# dispatched to the topmost overlay so it backs out one step (award ->
+		# reveal -> board -> menu) instead of doing nothing.
+		if Input.is_action_just_pressed("ui_cancel"):
+			for i in range(ui_layer.get_child_count() - 1, -1, -1):
+				var overlay := ui_layer.get_child(i) as Control
+				if overlay != null and overlay.has_method("handle_escape") \
+						and bool(overlay.handle_escape()):
+					break
 		if touch_controls != null:
 			touch_controls.set_context("hidden")
 		queue_redraw()
@@ -558,7 +655,8 @@ func _process(dt: float) -> void:
 	day_time = fposmod(day_time + dt * 0.02, 1.0)
 	var was_night := is_night
 	# Harvest dusk arrives ~2 in-game hours earlier and sunrise is later.
-	var dusk_shift := 0.083 if GameState.harvest_season_open() else 0.0
+	# The Fair sits deep in winter, so it gets the same early dusk.
+	var dusk_shift := 0.083 if GameState.active_season() != "" else 0.0
 	is_night = day_time > 0.75 - dusk_shift or day_time < 0.25 + dusk_shift
 	if was_night != is_night:
 		_build_ambient_fish()
@@ -691,7 +789,7 @@ func _update_splashes(dt: float) -> void:
 func _update_ambient_particles(dt: float) -> void:
 	for i in range(ambient_particles.size() - 1, -1, -1):
 		var p: Dictionary = ambient_particles[i]
-		if GameState.reduce_motion() and String(p.get("kind", "")) == "leaf":
+		if GameState.reduce_motion() and String(p.get("kind", "")) in ["leaf", "snow"]:
 			ambient_particles.remove_at(i)
 			continue
 		p["life"] = float(p["life"]) - dt
@@ -712,6 +810,12 @@ func _update_ambient_particles(dt: float) -> void:
 	if GameState.harvest_season_open() and not GameState.reduce_motion():
 		kinds.append("leaf")
 		kinds.append("leaf")
+	# The Fair is a snow globe: flakes fall in every region for the whole
+	# window, on top of whatever the region already spawns.
+	if GameState.frost_season_open() and not GameState.reduce_motion():
+		kinds.append("snow")
+		kinds.append("snow")
+		kinds.append("snow")
 	if kinds.is_empty():
 		return
 	var kind := String(kinds[randi() % kinds.size()])
@@ -760,6 +864,12 @@ func _spawn_particle(kind: String) -> void:
 			pos = Vector2(randf_range(-20.0, view_size.x + 20.0), randf_range(-30.0, water_line * 0.7))
 			vel = Vector2(randf_range(14.0, 42.0), randf_range(16.0, 40.0))
 			life = randf_range(5.0, 10.0)
+		"snow":
+			# Spawns above the frame and drifts with a slow sway; the life is
+			# long enough that most flakes reach the water instead of popping.
+			pos = Vector2(randf_range(-20.0, view_size.x + 20.0), randf_range(-40.0, -4.0))
+			vel = Vector2(randf_range(6.0, 24.0), randf_range(22.0, 46.0))
+			life = randf_range(7.0, 13.0)
 		_:
 			return
 	ambient_particles.append({"kind": kind, "pos": pos, "vel": vel, "life": life,
@@ -833,11 +943,20 @@ func _weather_label() -> String:
 func _weather_name(w: String) -> String:
 	match w:
 		"rain": return "RAIN"
+		"snow": return "SNOW"
 		"storm": return "THUNDERSTORM"
 		_: return "CLEAR"
 
 func _roll_weather() -> String:
 	var roll := randf()
+	# During the Fair the fronts are cold: snow replaces the rain, and a
+	# thunderstorm still rolls through now and then as a squall.
+	if GameState.frost_season_open():
+		if roll > 0.90:
+			return "storm"
+		if roll > 0.45:
+			return "snow"
+		return "clear"
 	if roll > 0.78:
 		return "storm"
 	if roll > 0.45:
@@ -860,6 +979,8 @@ func _update_weather(dt: float) -> void:
 			match weather:
 				"rain":
 					msg("RAIN ROLLS IN - DIFFERENT FISH ARE BITING")
+				"snow":
+					msg("SNOW ROLLS IN - THE FAIR FISH ARE BITING")
 				"storm":
 					msg("THUNDERSTORM! STORM FISH ARE ON THE MOVE")
 				_:
@@ -883,10 +1004,25 @@ func _draw_weather(t: float) -> void:
 	var strength := 0.0
 	match weather:
 		"rain": strength = 0.55
+		"snow": strength = 0.70
 		"storm": strength = 1.0
 	if strength <= 0.0 and lightning_flash <= 0.0:
 		return
 	var full := Rect2(-60.0, -60.0, view_size.x + 120.0, view_size.y + 120.0)
+	if weather == "snow":
+		# Pale cold haze plus two layers of flakes at different sizes, so the
+		# snowfall reads as depth instead of a flat dot field.
+		draw_rect(full, Color(0.72, 0.84, 0.94, 0.16))
+		for i in range(90):
+			var sx := fposmod(float(i) * 173.0 + t * (18.0 + float(i % 6) * 7.0)
+					+ sin(t * 0.6 + float(i)) * 14.0, view_size.x + 40.0) - 20.0
+			var sy := fposmod(float(i) * 211.0 + t * (70.0 + float(i % 5) * 22.0),
+					view_size.y + 40.0) - 20.0
+			var rad := 1.6 if i % 3 else 2.6
+			draw_circle(Vector2(sx, sy), rad, Color(0.97, 0.99, 1.0, 0.42 + float(i % 4) * 0.12))
+		if lightning_flash > 0.0:
+			draw_rect(full, Color(0.85, 0.9, 1.0, lightning_flash * 0.30))
+		return
 	if strength > 0.0:
 		draw_rect(full, Color(0.12, 0.16, 0.28, 0.24 * strength))
 		var drops := int(70.0 * strength)
@@ -1007,14 +1143,20 @@ func _update_world(dt: float) -> void:
 				axe_out = not axe_out
 				rod_out = not axe_out
 				GameState.play_sound("ui")
-				msg("AXE READY - E OR CLICK CHOPS A NEARBY PALM" if axe_out else "ROD READY - SPACE TO CAST")
+				msg("AXE READY - TAP ACTION TO CHOP A NEARBY PALM" if axe_out and touch_controls != null and touch_controls.enabled \
+						else ("AXE READY - E OR CLICK CHOPS A NEARBY PALM" if axe_out else "ROD READY - SPACE TO CAST"))
 			else:
 				GameState.play_sound("buzz")
 				msg("BUY AN AXE IN THE SHOP TO CHOP PALMS")
 		if _key_edge(KEY_E):
 			_chop_nearest_palm()
-	var move_right := Input.get_action_strength("move_right") > 0.1
-	var move_left := Input.get_action_strength("move_left") > 0.1
+	# Read the same axis the hull moves with, so a touch-stick push at the
+	# edge crosses into open water / the next zone exactly like the keys do
+	# (the stick is not an Input action, so testing move_right alone locked
+	# touch players at the edge).
+	var axis := _move_x()
+	var move_right := axis > 0.1
+	var move_left := axis < -0.1
 	# sailing east from the Deep Sea reaches Coconut Isle; every other shore
 	# opens into the three-zone open-water route
 	if not is_island and in_boat and not open_water and boat_pos.x >= view_size.x - 20.0 and move_right:
@@ -1060,13 +1202,17 @@ func _update_world(dt: float) -> void:
 		elif GameState.unlocked_regions.has(target):
 			_set_region(target)
 			GameState.play_sound("ui")
-			msg("%s - %s" % [RegionArt.display(region), RegionArt.tagline(region)])
+			msg("%s - %s" % [RegionArt.display(region), _spot_tagline(region)])
 		else:
 			msg("Locked: %s costs %d coins." % [FishDB.REGION_DISPLAY.get(target, target),
 					int(FishDB.REGION_UNLOCK_COST.get(target, 0))])
 			GameState.play_sound("buzz")
 
 	var cast_min_x := 40.0 if open_water else bank_w + 40.0
+	# out on the sheet the line still has to fall ahead of the rod tip, so the
+	# aim follows the fisher east instead of letting a cast double back
+	if _ice_here():
+		cast_min_x = minf(maxf(bank_w + 40.0, fisher_x + 90.0), view_size.x - 120.0)
 	cast_target = Vector2(clampf(mouse_pos.x, cast_min_x, view_size.x - 24.0), water_line)
 	# Read the press once: the touch ACTION tap is consumed when polled, so
 	# polling it twice in a frame would eat a cast.
@@ -1136,6 +1282,19 @@ func _set_line_action() -> void:
 			msg("SET LINES NEED A BANK - POND, RIVER, LAKE OR DEEP SEA")
 			GameState.play_sound("buzz")
 
+## How many of the 1-4 spot keys actually do something: the HUD used to
+## promise "1-4 SPOTS" to a fresh save that only owns the pond and the isle.
+func _unlocked_spot_count() -> int:
+	var n := 0
+	for key in ["pond", "river", "lake", "ocean"]:
+		if key == "ocean":
+			if GameState.unlocked_regions.has(key) and GameState.has_seaworthy_boat():
+				n += 1
+		elif GameState.unlocked_regions.has(key):
+			n += 1
+	return maxi(1, n)
+
+
 ## Gamepad / keyboard spot cycling. Skips locked regions and warns instead
 ## of teleporting into a spot the player has not bought yet.
 func _cycle_spot(delta: int) -> void:
@@ -1149,7 +1308,7 @@ func _cycle_spot(delta: int) -> void:
 			continue
 		_set_region(key)
 		GameState.play_sound("ui")
-		msg("%s - %s" % [RegionArt.display(region), RegionArt.tagline(region)])
+		msg("%s - %s" % [RegionArt.display(region), _spot_tagline(region)])
 		return
 	msg("NO OTHER SPOTS UNLOCKED YET - VISIT THE SHOP")
 	GameState.play_sound("buzz")
@@ -1265,7 +1424,7 @@ func _update_walk(dt: float) -> void:
 
 	if walking:
 		var next_x := fisher_x + walk_vel * dt
-		var clamped_x := clampf(next_x, 30.0, bank_w - 40.0)
+		var clamped_x := clampf(next_x, 30.0, _walk_max_x())
 		if not is_equal_approx(clamped_x, next_x):
 			# wedged against the edge of the bank: stop the gait cleanly
 			walk_vel = 0.0
@@ -1279,14 +1438,21 @@ func _update_walk(dt: float) -> void:
 				last_step = step_index
 				if walk_ratio > 0.3:
 					_spawn_dust(Vector2(fisher_x + (6.0 if step_index % 2 == 0 else -6.0),
-							bank_top - 1.0))
+							_stand_y() - 1.0))
 	else:
 		walk_phase = move_toward(walk_phase, 0.0, dt * 14.0)
 	# walking off the west end of Coconut Isle sails you home
 	if is_island and fisher_x <= 32.0 and walk < -0.5:
 		_exit_island()
 		return
-	rod_tip = Vector2(fisher_x + 74.0, floor(bank_top - 78.0))
+	# stepping past the end of the bank onto the frozen sheet: say it once
+	var now_on_ice := _ice_here() and fisher_x > bank_w - 8.0
+	if now_on_ice != on_ice:
+		on_ice = now_on_ice
+		if on_ice:
+			GameState.play_sound("ui")
+			msg("OUT ON THE ICE - IT HOLDS - CAST TO DROP A HOLE")
+	rod_tip = Vector2(fisher_x + 74.0, floor(_stand_y() - 78.0))
 	if tunnel and tunnel.visible and not tunnel.triggered \
 			and tunnel.proximity_check(Vector2(fisher_x, bank_top + 1.5)):
 		tunnel.triggered = true
@@ -1304,6 +1470,8 @@ func _spawn_dust(pos: Vector2) -> void:
 		"life": randf_range(0.26, 0.4),
 		"max_life": 0.4,
 		"size": randf_range(2.0, 3.0),
+		# out on the sheet the footfall kicks up snow, not bank dust
+		"ice": _ice_here(),
 	})
 	if dust.size() > 24:
 		dust.remove_at(0)
@@ -1370,6 +1538,10 @@ func _toggle_boat() -> void:
 			msg("BOARD ONLY IN THE OPEN SEA - WALK WEST TO LEAVE")
 			GameState.play_sound("buzz")
 			return
+		if _ice_here():
+			msg("THE FAIR FROZE THIS SPOT SOLID - THE BOAT IS HAULED OUT (SAIL FROM THE DEEP SEA)")
+			GameState.play_sound("buzz")
+			return
 		in_boat = true
 		boat_pos = Vector2(clampf(fisher_x + 96.0, bank_w + 52.0, view_size.x - 60.0), _boat_surface_y())
 		msg("SET SAIL - A/D TO SAIL - B NEAR SHORE TO LAND")
@@ -1422,7 +1594,8 @@ func _exit_open_water() -> void:
 func _cast_start() -> void:
 	var used_bait := GameState.consume_bait()
 	if region == "island" and used_bait == "":
-		msg("BAIT UP FIRST - ISLAND FISH ONLY EAT BAIT (SHOP: ESC)")
+		msg("BAIT UP FIRST - ISLAND FISH ONLY EAT BAIT (OPEN MENU > TACKLE SHOP)" if touch_controls != null and touch_controls.enabled \
+				else "BAIT UP FIRST - ISLAND FISH ONLY EAT BAIT (SHOP: ESC)")
 		GameState.play_sound("buzz")
 		return
 	# casting plants the feet: clear any leftover walk animation
@@ -1453,12 +1626,17 @@ func _update_cast(dt: float) -> void:
 			bite_delay *= 0.8
 		if weather == "rain":
 			bite_delay *= 0.85
+		elif weather == "snow":
+			bite_delay *= 0.85
 		elif weather == "storm":
 			bite_delay *= 0.7
 		if cast_bait != "":
 			bite_delay *= 0.7
 		if is_night:
 			bite_delay *= float(_lantern().get("night_bite", 1.0))
+			# The Frost Queen's cabin perk: a hull-wide night-bite speedup,
+			# stacked with (not instead of) the lantern.
+			bite_delay *= float(GameState.current_boat().get("night_bite", 1.0))
 
 
 func _update_bite(dt: float) -> void:
@@ -1480,7 +1658,8 @@ func _trigger_bite() -> void:
 	hooked = true
 	bite_reaction_left = BITE_WINDOW
 	GameState.play_sound("bite")
-	msg("BITE! PRESS SPACE OR CLICK TO HOOK")
+	msg("BITE! TAP HOOK" if touch_controls != null and touch_controls.enabled \
+			else "BITE! PRESS SPACE OR CLICK TO HOOK")
 
 
 ## Timing minigame target. The green is chosen once when the fish is
@@ -1951,6 +2130,11 @@ func _on_back() -> void:
 
 func _on_index(from_world := false) -> void:
 	hide_all_ui()
+	# A season filter only exists while its event runs; drop a stale one
+	# instead of opening an Index that looks empty.
+	if (index_filter_region == "harvest" or index_filter_region == "frost") \
+			and not GameState.season_open(index_filter_region):
+		index_filter_region = ""
 	index_from_world = from_world
 	index_panel.visible = true
 	state = STATE_INDEX
@@ -1968,9 +2152,34 @@ func _on_shop(from_pause := false) -> void:
 func _on_harvest_board() -> void:
 	hide_all_ui()
 	state = STATE_HARVEST
-	HarvestTable.open_board(ui_layer, func() -> void:
+	var reopen := func() -> void:
 		state = STATE_MENU
 		show_menu()
+	if GameState.frost_season_open():
+		FrostFair.open_board(ui_layer, reopen, func() -> void:
+			state = STATE_MENU
+			_on_season_calendar()
+		)
+		return
+	if GameState.harvest_season_open():
+		HarvestTable.open_board(ui_layer, reopen)
+		return
+	# Between events the row is "SEASON & ALBUM": the calendar is the useful
+	# screen there, and it can open either archive board.
+	_on_season_calendar()
+
+
+## The calendar is a hub as well as a date sheet: from here a player can open
+## whichever event is running (or read a closed album) without hunting for the
+## town stall.
+func _on_season_calendar() -> void:
+	hide_all_ui()
+	state = STATE_HARVEST
+	SeasonCalendar.open_calendar(ui_layer, func() -> void:
+		state = STATE_MENU
+		show_menu()
+	, func(_id: String) -> void:
+		_on_harvest_board()
 	)
 
 
@@ -2059,7 +2268,10 @@ func _refresh_stats() -> void:
 	if stats_label == null:
 		return
 	var s := GameState.stats
-	var total_species := FishDB.all_ids(_season_id()).size()
+	# all_ids ignores the season on purpose: the collection is 68 year round,
+	# so Stats must not drop to 63 the day the feast closes while every
+	# caught species still counts toward the Almanac.
+	var total_species := FishDB.all_ids("").size()
 	var caught_species := int(round(GameState.completion_percent() * float(total_species)))
 	var mc: Array = GameState.mastery_counts()
 	var hot := GameState.daily_hot_ids()
@@ -2097,7 +2309,7 @@ func _refresh_stats() -> void:
 		if GameState.harvest_season_open():
 			lines.append("HARVEST CLOSES     %s" % GameState.harvest_deadline_text())
 		else:
-			lines.append("HARVEST FEAST      CLOSED - RETURNS NOV 22")
+			lines.append("HARVEST FEAST      CLOSED - RETURNS %s" % GameState.harvest_returns_text())
 	stats_label.text = "\n".join(lines)
 	if stats_mute_btn != null:
 		stats_mute_btn.text = "SOUND: %s" % ("OFF" if GameState.muted else "ON")
@@ -2316,7 +2528,7 @@ func _refresh_almanac() -> void:
 	var nxt: Array = GameState.angler_next()
 	if nxt.is_empty() or String(nxt[0]) == "":
 		almanac_next_label.text = "MAX RANK - %d / %d POINTS" % [pts,
-				AlmanacLib.MASTERY_MAX_POINTS]
+				AlmanacLib.mastery_max_points()]
 		almanac_bar.value = 1.0
 	else:
 		var need := int(nxt[1])
@@ -2337,7 +2549,7 @@ func _refresh_almanac() -> void:
 		almanac_board_box.remove_child(c)
 		c.queue_free()
 	UILib.label(almanac_board_box, "STREAK %d DAYS - FINISH ALL THREE FOR +%d COINS" % [streak,
-			AlmanacLib.DAILY_BONUS], 12, GameTheme.SUBTEXT, false)
+			GameState.daily_bonus_preview()], 12, GameTheme.SUBTEXT, false)
 	var ids: Array = GameState.daily.get("ids", [])
 	for id_v in ids:
 		var id := String(id_v)
@@ -2349,7 +2561,7 @@ func _refresh_almanac() -> void:
 		var c := GameTheme.LEAF if status == "READY" else (
 				GameTheme.FAINT if status == "CLAIMED" else GameTheme.CREAM)
 		UILib.label(almanac_board_box, "%s   %s   +%d" % [String(def.get("label", "")).to_upper(),
-				status, int(def.get("reward", 0))], 14, c, false)
+				status, GameState.daily_reward_preview(id)], 14, c, false)
 	var st := GameState.stats
 	var biggest := String(st.get("biggest_name", "-"))
 	if biggest == "":
@@ -2647,6 +2859,17 @@ func _on_reset_progress() -> void:
 	art_t = 1.0
 	art_waterline = float(art.get("waterline", WATER_RATIO))
 	_relayout_water()
+	# A cast, bite or reel that was in flight belongs to the old save: cancel
+	# it and return to the world, or resuming from pause would drop the
+	# player straight back into a hook that no longer exists.
+	hooked = false
+	reel_active = false
+	catch_fish_id = ""
+	catch_new = false
+	catch_perfect = false
+	catch_coins = 0
+	paused_from = STATE_WORLD
+	settings_from_pause = false
 	GameState.play_sound("rare")
 	msg("PROGRESS RESET - A BACKUP SAVE WAS KEPT")
 	_refresh_settings()
@@ -2898,8 +3121,8 @@ func _refresh_index() -> void:
 		var caught_flag := bool(entry.get("caught", false))
 		if caught_flag:
 			caught += 1
-		if index_filter_region == "harvest":
-			if String(f.get("season", "")) != "harvest":
+		if index_filter_region == "harvest" or index_filter_region == "frost":
+			if String(f.get("season", "")) != index_filter_region:
 				continue
 		elif index_filter_region != "" and String(f.get("region", "")) != index_filter_region:
 			continue
@@ -2911,7 +3134,19 @@ func _refresh_index() -> void:
 			name_val = "???"
 		var rarity := String(f.get("rarity", "Common"))
 		var color := GameTheme.get_rarity_color(rarity)
-		var season_tag := "  [HARVEST]" if String(f.get("season", "")) == "harvest" else ""
+		# Seasonal entries stay in the book all year; the tag turns from a
+		# badge into a hint once the event closes, so nobody hunts a fish
+		# that cannot bite until the next edition.
+		var season_tag := ""
+		var s_need := String(f.get("season", ""))
+		if s_need == "harvest" or s_need == "frost":
+			var s_name := String(SeasonLib.event(s_need).get("short", s_need.to_upper()))
+			if GameState.season_open(s_need):
+				season_tag = "  [%s]" % s_name
+			else:
+				var nxt: Dictionary = SeasonLib.next_start(s_need)
+				season_tag = "  [%s - NEXT %s]" % [s_name,
+						SeasonLib._month_name(int(nxt.get("month", 1)))]
 		var idx := index_list.add_item("  %s   [%s]%s" % [name_val, rarity.to_upper(), season_tag])
 		index_list.set_item_custom_fg_color(idx, color if caught_flag else UILib.FAINT)
 		index_list.set_item_metadata(idx, fid_s)
@@ -2927,10 +3162,12 @@ func _refresh_index() -> void:
 				int(mc[2])]
 	if index_filter_btn != null:
 		var region_name := "ALL" if index_filter_region == "" else RegionArt.display(index_filter_region).to_upper()
-		if index_filter_region == "harvest":
-			region_name = "HARVEST"
-			if not GameState.harvest_season_open():
-				region_name = "HARVEST (CLOSED)"
+		if index_filter_region == "harvest" or index_filter_region == "frost":
+			var s_name := String(SeasonLib.event(index_filter_region).get("short",
+					index_filter_region.to_upper()))
+			region_name = s_name
+			if not GameState.season_open(index_filter_region):
+				region_name = "%s (CLOSED)" % s_name
 		index_filter_btn.text = "REGION: %s" % region_name
 	if index_uncaught_btn != null:
 		index_uncaught_btn.text = "SHOW: %s" % ("UNCAUGHT" if index_only_uncaught else "ALL")
@@ -3018,7 +3255,9 @@ func _show_index_detail(fid: String) -> void:
 	index_detail_mastery.add_theme_color_override("font_color",
 			_mastery_color(mrank) if mrank > 0 else GameTheme.SUBTEXT)
 	var region_name := String(f.get("region", "pond"))
-	var region_fishes := FishDB.fish_by_region(region_name, _season_id())
+	# year-round count: the Index lists all 68 species off-season, so a
+	# per-region "3 / 5" must not shrink to "3 / 4" when the feast closes
+	var region_fishes := FishDB.fish_by_region(region_name, "")
 	var region_caught := 0
 	for rf in region_fishes:
 		var rid := String(rf.get("id", ""))
@@ -3046,6 +3285,8 @@ func _index_where_text(f: Dictionary, caught: bool) -> String:
 	var weather := String(f.get("weather", ""))
 	if weather == "rain":
 		when += " - RAIN"
+	elif weather == "snow":
+		when += " - SNOW"
 	elif weather == "storm":
 		when += " - THUNDERSTORM"
 	elif weather != "":
@@ -3053,7 +3294,11 @@ func _index_where_text(f: Dictionary, caught: bool) -> String:
 	if bool(f.get("bait_only", false)):
 		when += " - NEEDS BAIT"
 	if String(f.get("season", "")) == "harvest":
-		when += " - HARVEST FEAST"
+		when += " - HARVEST FEAST" if GameState.harvest_season_open() \
+				else " - HARVEST FEAST (CLOSED UNTIL %s)" % GameState.harvest_returns_text()
+	elif String(f.get("season", "")) == "frost":
+		when += " - FROST FAIR" if GameState.frost_season_open() \
+				else " - FROST FAIR (CLOSED UNTIL %s)" % GameState.frost_returns_text()
 	return "WHERE: %s\nWHEN: %s" % [where, when]
 
 
@@ -3071,9 +3316,17 @@ func _draw_index_art() -> void:
 
 func _cycle_index_region() -> void:
 	var options := ["", "pond", "river", "lake", "ocean", "open", "island"]
+	# Season filters follow the calendar: only the running event (or its
+	# archive, if its fish were ever caught) gets a tab.
 	if GameState.harvest_season_open():
 		options.append("harvest")
+	if GameState.frost_season_open():
+		options.append("frost")
 	var at := options.find(index_filter_region)
+	# A save left on a season filter when its event closed would find -1
+	# here and wrap to the last region instead of the first one.
+	if at < 0:
+		at = 0
 	index_filter_region = String(options[(at + 1) % options.size()])
 	index_selected = 0
 	GameState.play_sound("ui")
@@ -3284,7 +3537,9 @@ func _craft_section() -> void:
 			"COCONUTS: %d - CHOP PALMS ON THE ISLE (THEY REGROW IN 20 MIN)" % GameState.coconuts,
 			13, GameTheme.SUBTEXT, false)
 	note.custom_minimum_size = Vector2(0.0, 20)
-	var axe_text := "OWNED"
+	# A maxed axe has no price, so its row must not stay a live "OWNED"
+	# button that answers a click with "not enough coins".
+	var axe_text := "MAX"
 	var axe_desc := "Palm axe: 3 coconuts per tree."
 	var axe_stat := "AXE LEVEL %d" % GameState.axe_level
 	if not GameState.has_axe:
@@ -3323,6 +3578,8 @@ func _craft_row(item_name: String, desc: String, stat: String, btn_text: String,
 	btn.offset_right = -10
 	btn.offset_top = -18
 	btn.offset_bottom = 18
+	if btn_text == "MAX":
+		btn.disabled = true
 
 
 func _on_buy_axe() -> void:
@@ -3330,6 +3587,9 @@ func _on_buy_axe() -> void:
 		GameState.play_sound("ui")
 		msg("AXE READY - ON COCONUT ISLE PRESS G TO HOLD IT")
 		_refresh_shop()
+	elif GameState.axe_level >= 2:
+		GameState.play_sound("buzz")
+		msg("AXE IS FULLY UPGRADED - 3 COCONUTS A TREE")
 	else:
 		GameState.play_sound("buzz")
 		msg("NOT ENOUGH COINS FOR THE AXE!")
@@ -3415,25 +3675,41 @@ func _on_sell_all() -> void:
 ## The menu panel is designed at 520x480. Shrink the whole panel on short
 ## windows (a landscape phone or the 640x360 minimum) instead of drawing
 ## the title and the last button off-screen.
+##
+## When the 2x coin strip is up, its 34 px are reserved above the panel:
+## at 960x540 the panel used to start at y=8 and the strip was painted at
+## y=10 before the panel, i.e. completely hidden behind it.
+func _menu_banner_h() -> float:
+	return 34.0 if GameState.event_active() and not GameState.harvest_season_open() else 0.0
+
+
 func _menu_scale() -> float:
 	return clampf(minf((view_size.x - 16.0) / 520.0,
-			(view_size.y - 16.0) / float(MENU_PANEL_H)), 0.4, 1.0)
+			(view_size.y - 16.0 - _menu_banner_h()) / float(MENU_PANEL_H)), 0.4, 1.0)
+
+
+## The season row names the event that is actually running: the Fair is not
+## "FEAST & ALBUM" any more than December is still Thanksgiving.
+func _season_row_label() -> String:
+	match GameState.active_season():
+		"harvest": return "HARVEST FEAST"
+		"frost": return "FROST FAIR"
+		_: return "SEASON & ALBUM"
 
 
 func _menu_button_rects() -> Array:
 	var sc := _menu_scale()
 	var vw := view_size.x / sc
-	var vh := view_size.y / sc
+	var vh := (view_size.y - _menu_banner_h()) / sc
 	var bw := 260.0
 	var bh := 34.0
 	var bx := (vw - bw) * 0.5
-	var by := (vh - MENU_PANEL_H) * 0.5 + 146.0
+	var by := _menu_banner_h() / sc + (vh - MENU_PANEL_H) * 0.5 + 146.0
 	var defs := [
 		{"id": "start", "y": by, "label": "START FISHING"},
 		{"id": "index", "y": by + 37.0, "label": "FISH INDEX"},
 		{"id": "shop", "y": by + 74.0, "label": "TACKLE SHOP"},
-		{"id": "harvest", "y": by + 111.0,
-				"label": "HARVEST FEAST" if GameState.harvest_season_open() else "FEAST & ALBUM"},
+		{"id": "harvest", "y": by + 111.0, "label": _season_row_label()},
 		{"id": "stats", "y": by + 148.0, "label": "STATS & SOUND"},
 		{"id": "settings", "y": by + 185.0, "label": "SETTINGS"},
 		{"id": "updates", "y": by + 222.0,
@@ -3554,6 +3830,9 @@ func _draw() -> void:
 	_draw_water(t)
 	_draw_underwater_decor(t)
 	_draw_ambient_fish(t)
+	# the frozen sheet paints OVER the water, the weed and the ambient fish so
+	# they read as buried under the ice instead of swimming on top of it
+	_draw_ice(t)
 	if not open_water:
 		_draw_bank()
 	_draw_region_props(t)
@@ -3885,6 +4164,106 @@ func _draw_water(t: float) -> void:
 		x += step
 
 
+## The frozen sheet (v1.11.1). Drawn over the water bands, the weed and the
+## ambient fish, with the body kept partly transparent so what is underneath
+## still shows as shapes buried in the ice. Everything is driven by fixed
+## positions (fposmod of the index, never randf) so the sheet cannot flicker
+## between frames, and the palette comes from the region's own winter art so
+## the pond, river and lake each freeze in their own blues.
+func _draw_ice(t: float) -> void:
+	if not _ice_here():
+		return
+	var nf := _night_factor()
+	var y0 := _ice_y()
+	var x0 := bank_w - 8.0
+	var w := maxf(40.0, view_size.x - x0)
+	var h := maxf(40.0, view_size.y - y0)
+	# the sheet itself is a slab: a bright crust, a pale blue body and a dark
+	# underside, with open water still visible below it. Painting the whole
+	# depth blue read as deep sea, not as frozen lake.
+	var slab := maxf(46.0, h * 0.30)
+	var crust := _day_night(_art_c("w_surface").lerp(Color.WHITE, 0.5), nf, Color("#9db3c6"))
+	var ice_top := _day_night(_art_c("w_shallow").lerp(Color("#dff0fa"), 0.45), nf, Color("#5f7f96"))
+	var ice_mid := _day_night(_art_c("w_shallow").lerp(_art_c("w_mid"), 0.45).lerp(Color("#c8e4f2"), 0.22),
+			nf, Color("#456178"))
+	var ice_low := _day_night(_art_c("w_mid").lerp(Color("#a9cfe2"), 0.18), nf, Color("#2f4859"))
+	var bands := [[0.30, ice_top, 0.93], [0.68, ice_mid, 0.92], [1.0, ice_low, 0.90]]
+	var prev := 0.0
+	for b in bands:
+		var c: Color = b[1]
+		c.a = float(b[2])
+		var ya := y0 + slab * prev
+		var yb := y0 + slab * float(b[0])
+		draw_rect(Rect2(x0, ya, w, yb - ya + 1.0), c)
+		prev = float(b[0])
+	# the snow-lit top face, and the shadowed underside where ice meets water
+	_pixel_rect(Rect2(x0, y0 - 3.0, w, 6.0), crust)
+	_pixel_rect(Rect2(x0, y0 + slab - 2.0, w, 4.0), Color(0.05, 0.12, 0.18, 0.45))
+	_pixel_rect(Rect2(x0, y0 + slab + 2.0, w, 2.0), Color(crust.r, crust.g, crust.b, 0.16))
+	_pixel_rect(Rect2(x0, y0 - 3.0, 10.0, slab + 5.0), Color(ice_mid.r, ice_mid.g, ice_mid.b, 0.55))
+	# drifts sitting on the crust
+	for i in range(7):
+		var dx := x0 + 26.0 + fposmod(float(i) * 197.0, maxf(60.0, w - 70.0))
+		var dw := 40.0 + float(i % 3) * 26.0
+		var dy := y0 - 5.0 - float(i % 2) * 2.0
+		_pixel_rect(Rect2(dx, dy, dw, 7.0), Color(0.96, 0.99, 1.0, 0.50))
+		_pixel_rect(Rect2(dx + 9.0, dy - 3.0, maxf(6.0, dw - 18.0), 4.0),
+				Color(0.98, 1.0, 1.0, 0.38))
+	# cracks: three arms from five impact points, each arm bending as it runs
+	var crack := _day_night(Color("#e2f2fb"), nf, Color("#89a3b8"))
+	for i in range(5):
+		var cx := x0 + 70.0 + fposmod(float(i) * 263.0, maxf(90.0, w - 100.0))
+		var cy := y0 + 12.0 + fposmod(float(i) * 97.0, maxf(30.0, slab - 24.0))
+		for k in range(3):
+			var ang := float(i * 3 + k) * 1.9
+			var px := cx
+			var py := cy
+			for s in range(3):
+				var nx := px + cos(ang + float(s) * 0.7) * (16.0 + float(s) * 9.0)
+				var ny := py + sin(ang + float(s) * 0.7) * (5.0 + float(s) * 4.0)
+				draw_line(Vector2(px, py), Vector2(nx, ny),
+						Color(crack.r, crack.g, crack.b, 0.40 - float(s) * 0.08), 1.5)
+				px = nx
+				py = ny
+	# air bubbles frozen into the sheet, thicker along the underside
+	for i in range(18):
+		var bx := x0 + 22.0 + fposmod(float(i) * 131.0, maxf(50.0, w - 34.0))
+		var by := y0 + 14.0 + fposmod(float(i) * 79.0, maxf(30.0, slab - 20.0))
+		_draw_pixel_circle(Vector2(bx, by), 2.0 + float(i % 3),
+				Color(0.93, 0.98, 1.0, 0.26), 2.0)
+	# the hole the line drops through, wherever the bobber is
+	if state == STATE_CAST or state == STATE_BITE or state == STATE_REEL:
+		_draw_ice_hole(Vector2(bobber_pos.x, y0 + 7.0), 15.0, 7.0)
+	elif state == STATE_WORLD and rod_out:
+		# a chopped hole waiting under the aim, so casting reads as ice fishing
+		_draw_ice_hole(Vector2(cast_target.x, y0 + 7.0), 13.0, 6.0)
+	if GameState.set_lines.has(region):
+		_draw_ice_hole(Vector2(bank_w + 38.0, y0 + 6.0), 12.0, 5.0)
+
+
+## A chipped hole in the sheet: dark water, a bright rim on the far edge and a
+## ring of ice chips on the near one.
+func _draw_ice_hole(pos: Vector2, rx: float, ry: float) -> void:
+	var nf := _night_factor()
+	var pts := PackedVector2Array()
+	for i in range(16):
+		var a := TAU * float(i) / 16.0
+		pts.append(pos + Vector2(cos(a) * rx, sin(a) * ry))
+	draw_colored_polygon(pts, Color("#0f1e29").lerp(Color("#050b12"), nf * 0.8))
+	for i in range(16):
+		var a0 := TAU * float(i) / 16.0
+		var a1 := TAU * float(i + 1) / 16.0
+		var p0 := pos + Vector2(cos(a0) * rx, sin(a0) * ry)
+		var p1 := pos + Vector2(cos(a1) * rx, sin(a1) * ry)
+		var far := sin(a0) < 0.0
+		draw_line(p0, p1, Color(0.97, 1.0, 1.0, 0.80) if far else Color(0.66, 0.82, 0.92, 0.42), 2.0)
+	for i in range(5):
+		var a := PI * (0.15 + 0.7 * float(i) / 4.0)
+		var d := rx + 4.0 + float(i % 3) * 3.0
+		_pixel_rect(Rect2(pos.x + cos(a) * d - 2.0, pos.y + sin(a) * ry * 0.6 + 2.0, 4.0, 3.0),
+				Color(0.94, 0.99, 1.0, 0.55))
+
+
 func _draw_underwater_decor(t: float) -> void:
 	var nf := _night_factor()
 	var q := GameState.quality_level()
@@ -4086,6 +4465,13 @@ func _draw_ambient_particles(t: float) -> void:
 				draw_colored_polygon(PackedVector2Array([
 					p + Vector2(-v.y, v.x), p + v + Vector2(v.x, -v.y) * 0.5,
 					p - Vector2(-v.y, v.x) * 0.8, p - v * 0.6]), lc)
+			"snow":
+				# Sway drifts each flake sideways; the fade keeps flakes from
+				# popping out at the end of their life.
+				var sway := sin(t * 1.3 + seed) * 9.0
+				var a := minf(1.0, k * 2.5) * 0.85
+				draw_circle(p + Vector2(sway, 0.0), 2.4, Color(0.95, 0.98, 1.0, a))
+				draw_circle(p + Vector2(sway + 1.0, -1.0), 1.2, Color(1.0, 1.0, 1.0, a))
 			_:
 				pass
 
@@ -4115,8 +4501,16 @@ func _draw_water_wipe() -> void:
 func _draw_region_props(t: float) -> void:
 	var nf := _night_factor()
 	var q := GameState.quality_level()
+	var frozen := _ice_here()
 	for prop in art.get("props", []):
-		match String(prop):
+		var pid := String(prop)
+		# things that need open water are simply not there once the sheet holds:
+		# pads, ducks and loons are under the ice, the rowboat is hauled out and
+		# the river's whitewater is a ridge of frozen rapids
+		if frozen and (pid == "lily" or pid == "ducks" or pid == "loons"
+				or pid == "rowboat" or pid == "whitewater"):
+			continue
+		match pid:
 			"lily":
 				_prop_lilies(t, nf, q)
 			"reeds":
@@ -4480,7 +4874,7 @@ func _draw_fisher(t: float) -> void:
 		lift_a = maxf(0.0, sin(walk_phase)) * 4.0 * ratio
 		lift_b = maxf(0.0, -sin(walk_phase)) * 4.0 * ratio
 		arm = sin(walk_phase) * 4.0 * ratio
-	var o := Vector2(floorf(fisher_x), floorf(bank_top + bob))
+	var o := Vector2(floorf(fisher_x), floorf(_stand_y() + bob))
 	if in_boat:
 		bob = sin(t * 1.9) * 2.0
 		o = Vector2(floorf(boat_pos.x - 12.0), floorf(boat_pos.y - 2.0 + bob))
@@ -4488,7 +4882,9 @@ func _draw_fisher(t: float) -> void:
 	elif is_island:
 		# the boat is moored at the jetty while you explore the beach
 		_draw_boat_at(t, Vector2(bank_w + 30.0, _boat_surface_y()), true, false)
-	else:
+	elif not _ice_here():
+		# while the Fair holds the water the boat is hauled out for the winter
+		# (see _toggle_boat), so there is no hull sitting on the ice to draw
 		_draw_boat_at(t, Vector2(bank_w + 44.0, _boat_surface_y()), true, false)
 
 	# the Harvest Lantern casts a warm halo after dark
@@ -4497,13 +4893,16 @@ func _draw_fisher(t: float) -> void:
 		_draw_pixel_circle(o + Vector2(6.0, -28.0), 18.0, Color(1.0, 0.78, 0.40, 0.10), 5.0)
 
 	if on_foot:
-		_draw_ground_shadow(Vector2(o.x, bank_top + 1.0), 14.0 + ratio * 1.5, 4.0,
-				Color(0.04, 0.07, 0.1, 0.26))
+		var icy := _ice_here() and fisher_x > bank_w - 26.0
+		_draw_ground_shadow(Vector2(o.x, _stand_y() + 1.0), 14.0 + ratio * 1.5, 4.0,
+				Color(0.30, 0.48, 0.62, 0.34) if icy else Color(0.04, 0.07, 0.1, 0.26))
 		for d in dust:
 			var p := Vector2(d["pos"])
 			var a := clampf(float(d["life"]) / float(d["max_life"]), 0.0, 1.0) * 0.5
 			var s := float(d["size"])
-			_pixel_rect(Rect2(p.x - s * 0.5, p.y - s * 0.5, s, s), Color(0.86, 0.8, 0.66, a))
+			var c := Color(0.95, 0.98, 1.0, a * 1.1) if bool(d.get("ice", false)) \
+					else Color(0.86, 0.8, 0.66, a)
+			_pixel_rect(Rect2(p.x - s * 0.5, p.y - s * 0.5, s, s), c)
 
 	# equipped lanterns cast a warm pool of light after dark
 	if is_night and String(GameState.gear.get("lantern", "lantern_none")) != "lantern_none":
@@ -4947,11 +5346,14 @@ func _draw_hud() -> void:
 			# in the same band on the right, and five more keys no longer fit
 			# on one line at the 960x540 base size.
 			PixFont.draw_text_shadowed(self, Vector2(12.0, left_r.position.y + 120.0),
-					"1-4 SPOTS - R ROD - B BOAT",
+					"1-%d SPOTS - R ROD - B BOAT" % _unlocked_spot_count(),
 					GameTheme.SUBTEXT, Color("#050a12", 0.6), 2, 1, 1)
+			# touch controls draw their own row of buttons; don't name keys
+			# a phone player does not have
+			var keys_txt := "LINE - IDX - MENU BUTTONS" if touch_controls != null and touch_controls.enabled \
+					else "P LINE - I INDEX - ESC PAUSE"
 			PixFont.draw_text_shadowed(self, Vector2(12.0, left_r.position.y + 138.0),
-					"P LINE - I INDEX - ESC PAUSE",
-					GameTheme.SUBTEXT, Color("#050a12", 0.6), 2, 1, 1)
+					keys_txt, GameTheme.SUBTEXT, Color("#050a12", 0.6), 2, 1, 1)
 	var right_y := 112.0 if harvest_on else 52.0
 	var boat_txt := "BOAT: %s" % String(GameState.current_boat().get("name", "Old Raft")).to_upper()
 	PixFont.draw_text_shadowed(self,
@@ -4975,7 +5377,8 @@ func _draw_hud() -> void:
 				Vector2(view_size.x - PixFont.text_width(lines_txt, 2) - 12.0, right_y + 60.0),
 				lines_txt, GameTheme.WHEAT, Color("#050a12", 0.6), 2, 1, 1)
 	if GameState.line_ready_any() and int(Time.get_ticks_msec() / 500) % 2 == 0:
-		var ready_txt := "LINE READY - P"
+		var ready_txt := "LINE READY - TAP LINE" if touch_controls != null and touch_controls.enabled \
+				else "LINE READY - P"
 		PixFont.draw_text_shadowed(self,
 				Vector2(view_size.x - PixFont.text_width(ready_txt, 2) - 12.0, right_y + 80.0),
 				ready_txt, GameTheme.GOLD, Color("#050a12", 0.6), 2, 1, 1)
@@ -5022,6 +5425,10 @@ func _draw_hud() -> void:
 				hint = "SAIL EAST TO COCONUT ISLE - SPACE TO CAST - B TO LAND"
 				if touch:
 					hint = "STICK RIGHT TO REACH COCONUT ISLE - TAP TO CAST"
+		elif _ice_here():
+			hint = "D WALK EAST ONTO THE ICE - AIM WITH MOUSE - SPACE DROPS A HOLE - ESC PAUSE"
+			if touch:
+				hint = "STICK RIGHT TO WALK ON THE ICE - TAP TO CAST THROUGH A HOLE"
 		elif not rod_out:
 			hint = "ROD AWAY - PRESS R TO TAKE IT OUT - B TO BOARD YOUR BOAT"
 			if touch:
@@ -5165,12 +5572,12 @@ func _draw_menu() -> void:
 	draw_rect(Rect2(0.0, 0.0, view_size.x, view_size.y), Color(GameTheme.DIM, 0.62))
 	var sc := _menu_scale()
 	var vw := view_size.x / sc
-	var vh := view_size.y / sc
+	var vh := (view_size.y - _menu_banner_h()) / sc
 	var pw := 520.0
 	var ph := MENU_PANEL_H
 	var px := (vw - pw) * 0.5
-	var py := (vh - ph) * 0.5
-	_draw_event_banner(maxf(10.0, py * sc - 36.0))
+	var py := _menu_banner_h() / sc + (vh - ph) * 0.5
+	_draw_event_banner(maxf(8.0, py * sc - 34.0))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(sc, sc))
 	draw_style_box(UILib.sfx_bg(), Rect2(px, py, pw, ph))
 	if SeasonTheme.is_harvest():
@@ -5213,7 +5620,7 @@ func _draw_menu() -> void:
 	PixFont.draw_text_shadowed(self, Vector2(px + (pw - rw) * 0.5, py + ph - 66.0), rank_txt,
 			GameTheme.GOLD, Color("#050a12", 0.6), 2, 1, 1)
 
-	var foot := "SPACE / CLICK TO START - 1-4 SPOTS"
+	var foot := "SPACE / CLICK TO START - 1-%d SPOTS" % _unlocked_spot_count()
 	var fw := PixFont.text_width(foot, 2)
 	PixFont.draw_text_shadowed(self, Vector2(px + (pw - fw) * 0.5, py + ph - 34.0), foot,
 			GameTheme.WHEAT, Color("#050a12", 0.6), 2, 1, 1)
@@ -5238,7 +5645,8 @@ func _draw_harvest_award() -> void:
 	draw_style_box(UILib.sfx_paper(), Rect2(px, py, pw, ph))
 	PixFont.draw_text_centered(self, px + pw * 0.5, py + 18.0,
 			"20 / 20 - ALBUM COMPLETE", GameTheme.INK, 3, 1)
-	HarvestCards.draw_trophy(self, Rect2(px + 40.0, py + 48.0, pw - 80.0, 220.0))
+	HarvestCards.draw_trophy(self, Rect2(px + 40.0, py + 48.0, pw - 80.0, 220.0),
+			GameState.harvest_year())
 	PixFont.draw_text_centered(self, px + pw * 0.5, py + ph - 44.0,
 			"THE HARVEST QUEEN JOINS YOUR FLEET", GameTheme.WOOD_DARK, 2, 1)
 
