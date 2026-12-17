@@ -2,7 +2,7 @@
 
 A simple, polished 2D fishing game with a collection-and-progression loop, built in **Godot 4.7** (GDScript, Canvas 2D rendering, no external assets).
 
-**Play in your browser** (v1.11.1 - walk on the frozen lake): [cottage-creek-fishing-v110.surge.sh](https://cottage-creek-fishing-v110.surge.sh/) · [cottage-creek-v110.surge.sh](https://cottage-creek-v110.surge.sh/) · [cottagecreek-v110.surge.sh](https://cottagecreek-v110.surge.sh/) · [creekfishing-v110.surge.sh](https://creekfishing-v110.surge.sh/)
+**Play in your browser** (v1.12.0 - winter's work): [cottage-creek-fishing-v110.surge.sh](https://cottage-creek-fishing-v110.surge.sh/) · [cottage-creek-v110.surge.sh](https://cottage-creek-v110.surge.sh/) · [cottagecreek-v110.surge.sh](https://cottagecreek-v110.surge.sh/) · [creekfishing-v110.surge.sh](https://creekfishing-v110.surge.sh/)
 **GitHub Pages mirror:** [timmywwe13-hub.github.io/simple/build/web](https://timmywwe13-hub.github.io/simple/build/web/)
 **Seeing an old cached build?** Open [reset.html](https://cottage-creek-fishing-v110.surge.sh/reset.html) once, then reload the game.
 
@@ -139,6 +139,12 @@ res://scripts/touch_controls.gd # On-screen touch controls for phones/tablets
 res://scripts/fish_art.gd # Procedural pixel-ish fish drawing (shared)
 res://tests/offseason_check.gd # Headless closed-season regression (run manually, excluded from exports)
 ```
+
+## Updates (v1.12.0)
+
+- **Fair quests name their own Fair** — the quest board used to tag every token quest with `(FEAST CLOSED)` by checking the Harvest season, so the Frost Fair's own quests wore that tag while the Fair was running and never wore it once it closed. Each token quest now reads its own event's season: Fair quests show `(FAIR CLOSED)` only when the Fair is closed.
+- **Three new daily challenges** — the board now reaches Coconut Isle (`CATCH 4 FISH AT COCONUT ISLE`), Open Water (`CATCH 4 FISH IN OPEN WATER`) and, only while the Fair runs, the snow (`CATCH 4 FISH IN THE SNOW`). The snow challenge is offered only while snow can actually fall, so it can never become an impossible chore. The board grows from 14 to 17 definitions.
+- **Winter sounds** — during the Fair the frozen pond, river and lake trade their frogs and loons for wind over the ice and the occasional crack. The Fair board chimes when you open it, and a pack reveal plays the Fair chime instead of borrowing the Harvest's leaf rustle.
 
 ## Updates (v1.11.1)
 

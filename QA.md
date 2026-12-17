@@ -1,6 +1,49 @@
-# Cottage Creek Fishing v1.11.1 - QA Matrix
+# Cottage Creek Fishing v1.12.0 - QA Matrix
 
-Build: Godot 4.7.2. Version `1.11.1` / `WALK ON THE ICE` (on top of `1.11.0` / `THE FROST FAIR`).
+Build: Godot 4.7.2. Version `1.12.0` / `WINTER'S WORK` (on top of `1.11.1` / `WALK ON THE ICE`).
+
+## v1.12.0 - WINTER'S WORK (release record)
+
+Shipped 2026-12-17 on top of v1.11.1. Scope is the P0/P1 slice of the v1.12 plan
+(`PLAN-v1.12.md`); the Lodge Board (P2) is deferred to a follow-up.
+
+**What changed**
+
+- Quest board: token quests now name their OWN event when it is closed. The old
+  code keyed every token quest off `harvest_season_open()`, so the Frost Fair's
+  quests read `(FEAST CLOSED)` while the Fair ran. Fixed via the new
+  `GameState.quest_reward_label()` / `season_closed_suffix()`.
+- Dailies: three new rows - `region_island`, `region_open`, and a season-gated
+  `snow_4` (`requires_season: frost`). `AlmanacDB.pick_daily_ids()` now takes
+  `open_seasons` and skips closed-season rows, so the snow challenge is never
+  offered when snow cannot fall. The board grows 14 -> 17.
+- Audio: `amb_wind` / `amb_crack` / `fair_chime` one-shots; the frozen regions
+  (pond/river/lake) draw a winter ambience pool during the Fair; the Fair board
+  chimes on open and its pack reveal plays `fair_chime` (was the Feast's `leaf`).
+
+**Verification (this release)**
+
+- `tests/offseason_check.gd`: **59 checks, all PASS, exit 0** (was 40 in v1.11.1;
+  +19 for the quest copy, daily gating, snow reachability, the Jan 6/7 close
+  boundary and the winter sfx bake). `AUTO_SAVE = false`, muted.
+- Headless full boot (`--quit-after 90`): exit 0, zero errors/warnings.
+- All edited scripts parse clean (QuestGiver, FrostFair, GameState, AlmanacDB and
+  Changelog registered as global classes during the export).
+- Web export rebuilt from the v1.12.0 source; `tests/` stays excluded
+  (preset `exclude_filter="tests/*"`).
+
+**Export fingerprint (v1.12.0)**
+
+- `index.pck`: 2,170,908 bytes
+- SHA-256: `35FF301121B48C680E233154AF4FA192DBF6EF73F741A5A15488D9FABA85F042`
+- PWA cache tag: `ccf-723c4f39363d`
+- Rebuilt with Godot 4.7.2 (`--export-release Web`) + `patch_web_build.py` +
+  favicon + `_headers`.
+
+**Still owed**
+
+- The full browser QA matrix (plan P1 #6) on the open-Fair screens at 1280x800
+  and 844x390 is a post-deploy pass; the v1.11.1 matrix below is the last full one.
 
 Checked on 2026-12-12 (between events) with **two full windowed playtests** and one **live browser pass** on the
 published Surge mirror: `godot --path . --script

@@ -6,9 +6,19 @@ extends RefCounted
 ## list. Bump VERSION and add a new entry on every release; the menu shows
 ## a "!" badge until the player opens the screen once (GameState.seen_version).
 
-const VERSION := "1.11.1"
+const VERSION := "1.12.0"
 
 const ENTRIES := [
+	{
+		"version": "1.12.0",
+		"title": "WINTER'S WORK",
+		"items": [
+			"FAIR QUESTS NOW NAME THEIR OWN FAIR - the quest board used to hang a FEAST-CLOSED tag on every token quest by checking the Harvest season, so the Frost Fair's own quests wore that tag while the Fair was running and never wore it once the Fair closed. Each token quest now reads its own event's season: Fair quests show FAIR CLOSED only when the Fair is closed, and Feast quests show FEAST CLOSED only when the Feast is closed.",
+			"THREE NEW DAILY CHALLENGES - the board now reaches past the four bank spots: CATCH 4 FISH AT COCONUT ISLE, CATCH 4 FISH IN OPEN WATER, and - only while the Fair runs - CATCH 4 FISH IN THE SNOW. The snow challenge is offered only while snow can actually fall, so it can never become an impossible chore.",
+			"WINTER SOUNDS - during the Fair the frozen pond, river and lake trade their frogs and loons for wind over the ice and the occasional crack. The Fair board chimes when you open it, and a pack reveal now plays the Fair chime instead of borrowing the Harvest's leaf rustle.",
+			"DAILY BOARD GROWS TO 17 - the three new rows join the existing fourteen under the same deterministic daily roll, and a save that is mid-day keeps its current board so the new challenges join from the next day without breaking a challenge in progress.",
+		],
+	},
 	{
 		"version": "1.11.1",
 		"title": "WALK ON THE ICE",
