@@ -40,10 +40,25 @@ Shipped 2026-12-17 on top of v1.11.1. Scope is the P0/P1 slice of the v1.12 plan
 - Rebuilt with Godot 4.7.2 (`--export-release Web`) + `patch_web_build.py` +
   favicon + `_headers`.
 
+**Live endpoints (v1.12.0, deployed 2026-12-17)**
+
+All four `-v110` Surge mirrors and the GitHub Pages mirror return the same
+`index.pck` (2,170,908 bytes, SHA-256 `35FF3011…F042`), the `ccf-723c4f39363d`
+cache tag, and a working `/reset.html` (HTTP 200). Each was byte-verified after
+upload by downloading the served PCK and re-hashing it:
+
+- https://cottage-creek-fishing-v110.surge.sh
+- https://cottage-creek-v110.surge.sh
+- https://cottagecreek-v110.surge.sh
+- https://creekfishing-v110.surge.sh
+- https://timmywwe13-hub.github.io/simple/build/web/ (GitHub Pages, rebuilt from the push)
+
 **Still owed**
 
 - The full browser QA matrix (plan P1 #6) on the open-Fair screens at 1280x800
   and 844x390 is a post-deploy pass; the v1.11.1 matrix below is the last full one.
+
+## v1.11.1 matrix (previous release, kept for history)
 
 Checked on 2026-12-12 (between events) with **two full windowed playtests** and one **live browser pass** on the
 published Surge mirror: `godot --path . --script
